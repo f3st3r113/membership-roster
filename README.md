@@ -253,6 +253,21 @@ the app remembers it. For a member without one, the standard folder for the next
 (`... signed CPD Background Check saved to SharePoint: <link>`). If SharePoint is unavailable at that moment, it is retried the next time the
 member's page is opened. A file with the same name is replaced.
 
+**Status dots.** Next to each form name in the list: one dot per signer. Orange = sent, waiting for them; green = signed; hollow grey =
+not sent yet (the next signer gets the form after the one before them has signed). When a form is fully signed and its PDF is saved to
+SharePoint, the dots become a single green check box (if saving to SharePoint is off, the green dots stay).
+
+**Forms with a second signer** (like the CPD form: the member signs first, then the police department). Give the extra role's e-mail
+address in `config.yaml`; the first role is always the member:
+
+```yaml
+docuseal_signers:
+  "Cicero PD": "records@example.org"      # the role name exactly as in the DocuSeal template
+```
+
+The form goes to that address after the member has signed. If a template has a role that isn't listed, that form isn't sent and the
+notice says which role needs an e-mail address.
+
 **Tracking.** The app remembers each form it sends. Under Notes, the member's page lists the forms and their status (waiting for
 signature, signed on a date). When someone opens the member's page, the app asks DocuSeal about any forms still waiting (at most
 once a minute per form), and when one has been signed it adds `DocuSeal: <form> completed <date>` to Notes. **Refresh status**

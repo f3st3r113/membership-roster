@@ -81,7 +81,10 @@
       {% if forms %}
       <div class="forms-status">
         <strong>{{ cfg.docuseal_label }} forms</strong>
-        <ul>{% for f in forms %}<li>{{ f['template_name'] }}: {% if f['status'] == 'completed' %}<span class="ok">signed {{ f['completed_at'] }}</span>{% if f['saved'] %}, saved to SharePoint{% endif %}{% elif f['status'] == 'pending' %}sent {{ f['sent_at'] }}, waiting for signature{% else %}{{ f['status'] }}{% endif %}</li>{% endfor %}</ul>
+        <ul class="forms-list">{% for f in forms %}<li>{{ f.name }}
+          {% if f.check %}<span class="tick" title="Signed and saved to SharePoint" aria-label="Signed and saved to SharePoint">&#10003;</span>
+          {% else %}{% for d in f.dots %}<span class="dot {{ d.cls }}" title="{{ d.title }}" aria-label="{{ d.title }}"></span>{% endfor %}{% endif %}
+          <span class="form-note">{% if f.status == 'completed' %}signed {{ f.completed_at }}{% if f.saved %}, saved to SharePoint{% endif %}{% elif f.status == 'pending' %}sent {{ f.sent_at }}, waiting for signature{% else %}{{ f.status }}{% endif %}</span></li>{% endfor %}</ul>
         {% if forms|selectattr('status', 'equalto', 'pending')|list %}<button type="submit" class="btn btn-ghost" formaction="{{ url_for('member_refresh_forms', member_id=m['id']) }}" formnovalidate>Refresh status</button>{% endif %}
       </div>
       {% endif %}

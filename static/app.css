@@ -207,3 +207,14 @@ main.wide { max-width: none; }
 .send-dialog label.check { display: block; margin: 8px 0; }
 .send-dialog .hint { opacity: .7; font-size: .88rem; }
 .dialog-buttons { display: flex; gap: 10px; margin-top: 14px; }
+
+.forms-list { list-style: none; padding-left: 0; }
+.forms-list li { margin: 4px 0; }
+.dot { display: inline-block; width: .85em; height: .85em; border-radius: 50%; margin: 0 2px 0 5px; vertical-align: -1px; border: 2px solid transparent; }
+.dot.sent { background: #f59e0b; }
+.dot.done { background: #2fa95a; }
+.dot.wait { border-color: #9ca3af; }
+.dot.bad { background: #dc2626; }
+.tick { display: inline-block; width: 1.15em; height: 1.15em; margin: 0 2px 0 5px; border: 2px solid var(--green); border-radius: 4px;
+  color: var(--green); text-align: center; line-height: 1; font-size: .8em; font-weight: 700; vertical-align: 1px; }
+.form-note { margin-left: 8px; opacity: .8; font-size: .88rem; }

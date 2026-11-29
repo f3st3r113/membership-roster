@@ -90,7 +90,8 @@ def _template(cfg, ref):
     submitters = full.get("submitters") or item.get("submitters") or [{}]
     signer = submitters[0]
     _cache[key] = {"id": item["id"], "name": item.get("name") or str(ref), "role": signer.get("name") or "First Party",
-                   "signer_uuid": signer.get("uuid"), "fields": full.get("fields") or []}
+                   "signer_uuid": signer.get("uuid"), "fields": full.get("fields") or [],
+                   "roles": [x.get("name") or "" for x in submitters]}
     return _cache[key]
 
 
@@ -158,7 +159,7 @@ def list_templates(cfg):
 
 def send_forms(cfg, name, email, member=None, only=None):
     """E-mail every configured template to the member for signing. Returns a list of
-    (template name, ok, text, submission id or None); one failing template doesn't stop the others.
+    (template name, ok, text, submission id or None, signers [{role, status}]); one failing template doesn't stop the others.
     `only` (a collection of template references from list_templates) limits which ones are sent."""
     out = []
     for ref in (_ref(r) for r in _get(cfg, "docuseal_templates")):
@@ -169,19 +170,28 @@ def send_forms(cfg, name, email, member=None, only=None):
             t = _template(cfg, ref)
             label = t["name"]
             submitter = {"role": t["role"], "email": email}
+            extra = []
+            known = {str(k).casefold(): v for k, v in (_get(cfg, "docuseal_signers") or {}).items()}
+            for role in t["roles"][1:]:  # more signers: they get the form after the member (order preserved)
+                if role.casefold() not in known:
+                    raise DocuSealError(f"{label} also needs a signer for '{role}'. Add it under docuseal_signers "
+                                        "in config.yaml (role name: e-mail address).")
+                extra.append({"role": role, "email": known[role.casefold()]})
             if name:
                 submitter["name"] = name
             prefilled = prefill_values(t, member or {})
             if prefilled:  # editable (readonly false): the member can correct anything before signing
                 submitter["fields"] = [{"name": k, "default_value": v, "readonly": False} for k, v in prefilled.items()]
             status, p = _call(cfg, "POST", "/submissions",
-                              {"template_id": t["id"], "send_email": True, "submitters": [submitter]})
+                              {"template_id": t["id"], "send_email": True, "order": "preserved",
+                               "submitters": [submitter] + extra})
             if status not in (200, 201):
                 raise DocuSealError(f"DocuSeal could not send it ({status}). {_err(p)}")
             out.append((label, True, "sent" + (f" (pre-filled {len(prefilled)} field{'s' if len(prefilled) != 1 else ''})" if prefilled else ""),
-                        _submission_id(p)))
+                        _submission_id(p),
+                        [{"role": t["role"], "status": "sent"}] + [{"role": x["role"], "status": "awaiting"} for x in extra]))
         except DocuSealError as exc:
-            out.append((label, False, str(exc), None))
+            out.append((label, False, str(exc), None, []))
     return out
 
 
@@ -201,11 +211,17 @@ def _submission_id(payload):
     return None
 
 
+def _signer_status(raw):
+    s = str(raw or "").lower()
+    return s if s in ("completed", "declined", "awaiting") else "sent"  # sent / opened / viewed = waiting for them
+
+
 def submission_status(cfg, submission_id):
-    """('pending' | 'completed' | 'declined' | 'expired', completed_at ISO text or ''). Raises DocuSealError."""
+    """('pending' | 'completed' | 'declined' | 'expired' | 'missing', completed_at ISO text or '',
+    signers [{role, status}] with status sent / awaiting / completed / declined). Raises DocuSealError."""
     status, p = _call(cfg, "GET", f"/submissions/{int(submission_id)}", timeout=8)
     if status == 404:
-        return "missing", ""
+        return "missing", "", []
     if status != 200 or not isinstance(p, dict):
         raise DocuSealError(f"DocuSeal status check failed ({status}). {_err(p)}")
     subs = p.get("submitters") or [{}]
@@ -220,7 +236,8 @@ def submission_status(cfg, submission_id):
         else:
             state = "pending"
     done = p.get("completed_at") or max((x.get("completed_at") or "" for x in subs), default="")
-    return state, done
+    signers = [{"role": x.get("role") or x.get("name") or "", "status": _signer_status(x.get("status"))} for x in subs]
+    return state, done, signers
 
 
 MAX_DOC_BYTES = 25 * 1024 * 1024

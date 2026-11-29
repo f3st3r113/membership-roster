@@ -100,3 +100,8 @@ docuseal_save_to_sharepoint: true
 # Text of the clickable links shown under Notes (the links themselves are saved in Notes).
 interview_link_label: "Interview Form"      # the New Member Interview PDF in SharePoint
 sharepoint_link_label: "SharePoint"         # a signed DocuSeal form saved to SharePoint
+
+# Templates with more than one signer: who gets the form after the member has signed. List each extra role of the
+# DocuSeal template with its e-mail address (the first role is always the member). Example for the CPD form:
+# docuseal_signers:
+#   "Cicero PD": "records@cicero-pd.example.org"

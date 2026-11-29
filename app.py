@@ -141,6 +141,8 @@ def init_db():
         fcols = {r["name"] for r in conn.execute("PRAGMA table_info(docuseal_forms)")}
         if "saved" not in fcols:
             conn.execute("ALTER TABLE docuseal_forms ADD COLUMN saved TEXT NOT NULL DEFAULT ''")
+        if "signers" not in fcols:
+            conn.execute("ALTER TABLE docuseal_forms ADD COLUMN signers TEXT NOT NULL DEFAULT ''")
         admin_pw = os.environ.get("CFD_ADMIN_PASSWORD")
         if admin_pw and not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             conn.execute(
@@ -887,8 +889,8 @@ def member_edit(member_id):
                            create_folder=request.form.get("create_folder") == "1",
                            forms_enabled=forms_enabled(), forms_sent=forms_last_sent(row["notes"]),
                            forms_count=len(cfg().docuseal_templates),
-                           forms=get_db().execute("SELECT * FROM docuseal_forms WHERE member_id = ? ORDER BY id",
-                                                  (member_id,)).fetchall())
+                           forms=forms_view(get_db().execute("SELECT * FROM docuseal_forms WHERE member_id = ? ORDER BY id",
+                                                             (member_id,)).fetchall(), cfg()))
 
 
 
@@ -948,6 +950,29 @@ def save_signed_form(r, c):
     return f"{c.docuseal_label}: signed {r['template_name']} saved to SharePoint: " + (links[0] or f"{rel}/{names[0]}")
 
 
+def forms_view(rows, c):
+    """Rows for the 'forms' list under Notes: name, a dot per signer (grey = not sent yet, orange = sent and waiting,
+    green = signed) or, once everything is signed AND saved to SharePoint, a single check box."""
+    saving = bool(c.docuseal_save_to_sharepoint and sharepoint.is_configured(c))
+    out = []
+    for f in rows:
+        try:
+            signers = json.loads(f["signers"] or "[]")
+        except ValueError:
+            signers = []
+        if not signers:  # forms sent before signers were tracked: one dot for the member
+            signers = [{"role": "Member", "status": "completed" if f["status"] == "completed" else "sent"}]
+        if f["status"] == "completed":
+            signers = [dict(s, status="completed") for s in signers]
+        words = {"completed": "signed", "sent": "sent, waiting", "awaiting": "not sent yet", "declined": "declined"}
+        dots = [{"cls": {"completed": "done", "sent": "sent", "awaiting": "wait", "declined": "bad"}.get(s["status"], "sent"),
+                 "title": f"{s['role']}: {words.get(s['status'], s['status'])}".strip(": ")} for s in signers]
+        out.append({"name": f["template_name"], "status": f["status"], "sent_at": f["sent_at"],
+                    "completed_at": f["completed_at"], "saved": f["saved"], "dots": dots,
+                    "check": f["status"] == "completed" and bool(f["saved"]) and saving})
+    return out
+
+
 def refresh_forms(member_id, force=False):
     """Ask DocuSeal about this member's forms that are still waiting; note completed ones in Notes and (if
     docuseal_save_to_sharepoint) save the signed PDF in the member's SharePoint folder. At most once a minute per
@@ -965,10 +990,13 @@ def refresh_forms(member_id, force=False):
         db.execute("UPDATE docuseal_forms SET checked_at = ? WHERE id = ?", (now, r["id"]))
         db.commit()
         try:
-            state, done = docuseal.submission_status(c, r["submission_id"])
+            state, done, signers = docuseal.submission_status(c, r["submission_id"])
         except docuseal.DocuSealError as exc:
             app.logger.warning("DocuSeal status check failed for member %s: %s", member_id, exc)
             return
+        if signers:
+            db.execute("UPDATE docuseal_forms SET signers = ? WHERE id = ?", (json.dumps(signers), r["id"]))
+            db.commit()
         if state == "pending":
             continue
         day = _local_date(done, c) if state == "completed" else ""
@@ -1045,12 +1073,12 @@ def member_send_forms(member_id):
             flash("No forms were selected, so nothing was sent.", "error")
             return back
     results = docuseal.send_forms(c, name, email, dict(row), only)
-    sent = [label for label, ok, _, _ in results if ok]
+    sent = [r[0] for r in results if r[1]]
     today = settings.now_local(c.timezone).date().isoformat()
-    for label, ok, text, sub_id in results:
+    for label, ok, text, sub_id, signers in results:
         if ok and sub_id:
-            get_db().execute("INSERT INTO docuseal_forms (member_id, template_name, submission_id, sent_at) "
-                             "VALUES (?, ?, ?, ?)", (member_id, label, sub_id, today))
+            get_db().execute("INSERT INTO docuseal_forms (member_id, template_name, submission_id, sent_at, signers) "
+                             "VALUES (?, ?, ?, ?, ?)", (member_id, label, sub_id, today, json.dumps(signers)))
             get_db().commit()
         if ok:
             flash(f"{c.docuseal_label}: {label} sent to {email}" + (text[4:] if text.startswith("sent (") else "") + ".", "ok")

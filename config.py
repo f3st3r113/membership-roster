@@ -38,6 +38,7 @@ DEFAULTS = {
     "docuseal_url": None,
     "docuseal_templates": [],
     "docuseal_label": "DocuSeal",
+    "docuseal_signers": {},
     "interview_link_label": "Interview Form",
     "sharepoint_link_label": "SharePoint",
     "docuseal_save_to_sharepoint": False,
@@ -145,6 +146,13 @@ def _parse(path):
             cfg["docuseal_save_to_sharepoint"] = v
         else:
             problems.append("docuseal_save_to_sharepoint: expected true or false")
+    if "docuseal_signers" in raw:
+        sg = raw["docuseal_signers"]
+        if isinstance(sg, dict) and all(isinstance(k, (str, int)) and isinstance(v, str) and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v.strip())
+                                        for k, v in sg.items()):
+            cfg["docuseal_signers"] = {str(k).strip(): v.strip() for k, v in sg.items()}
+        else:
+            problems.append("docuseal_signers: expected 'Role name: e-mail address' lines")
     for key in ("interview_link_label", "sharepoint_link_label"):
         cfg[key] = _text(raw, key, problems, 40) or cfg[key]
     cfg["docuseal_label"] = _text(raw, "docuseal_label", problems, 40) or cfg["docuseal_label"]
