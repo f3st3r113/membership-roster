@@ -35,6 +35,8 @@ DEFAULTS = {
     "sharepoint_folder": None,
     "sharepoint_applications_folder": None,
     "sharepoint_applications_days": 60,
+    "docuseal_url": None,
+    "docuseal_templates": [],
     "interviewers": ["Scarano", "Mayers", "Hoffman", "Carlin", "Germain", "Benjamin"],
     "groups": [
         "01-Active Members", "02-Junior Members", "03-In-Active Life Members", "05-Fire Chiefs",
@@ -127,6 +129,18 @@ def _parse(path):
         v = _text(raw, key, problems, 300)
         if v:
             cfg[key] = v
+    if "docuseal_templates" in raw:
+        items = _names(raw["docuseal_templates"], allow_empty=True)
+        if items is not None:
+            cfg["docuseal_templates"] = items
+        else:
+            problems.append("docuseal_templates: expected a list of DocuSeal template links")
+    du = _text(raw, "docuseal_url", problems, 300)
+    if du:
+        if re.match(r"https?://[^/]+", du):
+            cfg["docuseal_url"] = du.rstrip("/")
+        else:
+            problems.append("docuseal_url: expected something like https://forms.example.org")
     if "sharepoint_applications_days" in raw:
         d = raw["sharepoint_applications_days"]
         if isinstance(d, int) and not isinstance(d, bool) and 1 <= d <= 3650:

@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 import click
 import config as settings
 import application as appform
+import docuseal
 import interview as ivw
 import sharepoint
 from flask import (Flask, Response, abort, flash, g, redirect, render_template,
@@ -834,7 +835,58 @@ def member_edit(member_id):
         for e in errors:
             flash(e, "error")
     return render_template("member_form.html", m=row, v=values, statuses=all_statuses(),
-                           create_folder=request.form.get("create_folder") == "1")
+                           create_folder=request.form.get("create_folder") == "1",
+                           forms_enabled=forms_enabled(), forms_sent=forms_last_sent(row["notes"]),
+                           forms_count=len(cfg().docuseal_templates))
+
+
+FORMS_NOTE = "DocuSeal forms sent"
+
+
+def forms_enabled():
+    return docuseal.is_configured(cfg())
+
+
+def forms_last_sent(notes):
+    """The last 'DocuSeal forms sent <date>' line in Notes (for the 'send again?' question), or ''."""
+    lines = [ln.strip() for ln in (notes or "").splitlines() if ln.strip().startswith(FORMS_NOTE)]
+    return lines[-1] if lines else ""
+
+
+@app.route("/members/<int:member_id>/send-forms", methods=["POST"])
+@edit_required
+def member_send_forms(member_id):
+    row = get_db().execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
+    if row is None:
+        abort(404)
+    c = cfg()
+    back = redirect(url_for("member_edit", member_id=member_id))
+    if not docuseal.is_configured(c):
+        flash("DocuSeal is not set up (docuseal_url, docuseal_templates and DOCUSEAL_API_KEY).", "error")
+        return back
+    email = (row["email"] or "").strip()
+    if not email:
+        flash("This member has no saved e-mail address. Add one, click Save, then send the forms.", "error")
+        return back
+    name = " ".join(p for p in (row["first_name"], row["last_name"]) if p)
+    results = docuseal.send_forms(c, name, email)
+    sent = [label for label, ok, _ in results if ok]
+    for label, ok, text in results:
+        if ok:
+            flash(f"DocuSeal: {label} sent to {email}.", "ok")
+        else:
+            app.logger.warning("DocuSeal send failed (%s): %s", label, text)
+            flash(f"DocuSeal: {label} was NOT sent. {text}", "error")
+    if sent:
+        today = settings.now_local(c.timezone).date().isoformat()
+        line = f"{FORMS_NOTE} {today}: {', '.join(sent)}"
+        notes = ((row["notes"] or "").rstrip() + "\n" + line).strip()
+        if len(notes) <= FIELD_MAX["notes"]:
+            get_db().execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
+            get_db().commit()
+        else:
+            flash("The forms were sent, but the note was not added to Notes (Notes would be too long).", "error")
+    return back
 
 
 @app.route("/members/<int:member_id>/delete", methods=["POST"])

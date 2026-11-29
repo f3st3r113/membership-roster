@@ -31,3 +31,4 @@ services:
       # SP_TENANT_ID: ""             # SharePoint (optional, see README)
       # SP_CLIENT_ID: ""
       # SP_CLIENT_SECRET: ""
+      # DOCUSEAL_API_KEY: ""         # DocuSeal "Send Forms" button (optional, see README)
