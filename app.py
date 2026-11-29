@@ -855,7 +855,6 @@ def member_edit(member_id):
                                                   (member_id,)).fetchall())
 
 
-FORMS_NOTE = "DocuSeal forms sent"
 
 
 def forms_enabled():
@@ -863,8 +862,8 @@ def forms_enabled():
 
 
 def forms_last_sent(notes):
-    """The last 'DocuSeal forms sent <date>' line in Notes (for the 'send again?' question), or ''."""
-    lines = [ln.strip() for ln in (notes or "").splitlines() if ln.strip().startswith(FORMS_NOTE)]
+    """The last '<label> forms sent <date>: ...' line in Notes (for the 'send again?' question), or ''."""
+    lines = [ln.strip() for ln in (notes or "").splitlines() if re.match(r"^.{1,60} forms sent \d{4}-\d\d-\d\d:", ln.strip())]
     return lines[-1] if lines else ""
 
 
@@ -903,7 +902,7 @@ def refresh_forms(member_id, force=False):
         db.execute("UPDATE docuseal_forms SET status = ?, completed_at = ? WHERE id = ?", (state, day, r["id"]))
         if state == "completed":
             m = db.execute("SELECT notes FROM members WHERE id = ?", (member_id,)).fetchone()
-            line = f"DocuSeal: {r['template_name']} completed {day}"
+            line = f"{c.docuseal_label}: {r['template_name']} completed {day}"
             notes = ((m["notes"] or "").rstrip() + "\n" + line).strip() if m else ""
             if m and len(notes) <= FIELD_MAX["notes"]:
                 db.execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
@@ -916,7 +915,7 @@ def member_refresh_forms(member_id):
     if get_db().execute("SELECT 1 FROM members WHERE id = ?", (member_id,)).fetchone() is None:
         abort(404)
     refresh_forms(member_id, force=True)
-    flash("DocuSeal form status refreshed.", "ok")
+    flash(f"{cfg().docuseal_label} form status refreshed.", "ok")
     return redirect(url_for("member_edit", member_id=member_id))
 
 
@@ -945,12 +944,12 @@ def member_send_forms(member_id):
                              "VALUES (?, ?, ?, ?)", (member_id, label, sub_id, today))
             get_db().commit()
         if ok:
-            flash(f"DocuSeal: {label} sent to {email}.", "ok")
+            flash(f"{c.docuseal_label}: {label} sent to {email}.", "ok")
         else:
             app.logger.warning("DocuSeal send failed (%s): %s", label, text)
-            flash(f"DocuSeal: {label} was NOT sent. {text}", "error")
+            flash(f"{c.docuseal_label}: {label} was NOT sent. {text}", "error")
     if sent:
-        line = f"{FORMS_NOTE} {today}: {', '.join(sent)}"
+        line = f"{c.docuseal_label} forms sent {today}: {', '.join(sent)}"
         notes = ((row["notes"] or "").rstrip() + "\n" + line).strip()
         if len(notes) <= FIELD_MAX["notes"]:
             get_db().execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))

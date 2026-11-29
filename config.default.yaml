@@ -86,6 +86,8 @@ sharepoint_applications_days: 60
 # DocuSeal (optional): the "Send Forms" button on a member's page e-mails each template below to the member for
 # signing. Needs DOCUSEAL_API_KEY in the stack (DocuSeal > Settings > API). A template can be its share link, its
 # slug (the part after /d/) or its number. Leave docuseal_templates empty to turn the button off.
+# Name used on the button and in notices: "Send <label> Forms". For example "Background/Arson".
+docuseal_label: "Background/Arson"
 docuseal_url: "https://forms.cicero.volfire.cc"
 docuseal_templates:
   - "https://forms.cicero.volfire.cc/d/5BxjfGL8ZL8S8t"   # CPD Background Check

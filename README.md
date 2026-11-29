@@ -235,7 +235,7 @@ The rules are in `interview.py`; the layout is `templates/interview.html`.
 
 ## Sending DocuSeal forms
 
-If you run [DocuSeal](https://github.com/docusealco/docuseal), a member's page gets a **Send Forms** button that e-mails each
+If you run [DocuSeal](https://github.com/docusealco/docuseal), a member's page gets a **Send Forms** button (named by `docuseal_label` in `config.yaml`, for example **Send Background/Arson Forms**) that e-mails each
 configured DocuSeal template to the member's saved e-mail address for signing (one e-mail per template; the member is the signer).
 Editors and administrators can use it. It asks for confirmation first, and asks again ("Send again?") if forms were sent before.
 Each send adds a line to the member's Notes, such as `DocuSeal forms sent 2026-11-29: CPD Background Check, OCSO Arson Check`.
@@ -251,7 +251,7 @@ Setup:
 
 1. In DocuSeal, open **Settings > API** and copy your API key.
 2. Add it to the stack as `DOCUSEAL_API_KEY` (see the commented line in the compose files). Treat it like a password.
-3. In `config.yaml` set `docuseal_url` and list the templates in `docuseal_templates`. A template can be its share link
+3. In `config.yaml` set `docuseal_url`, optionally `docuseal_label` (the name shown on the button and in notices) and list the templates in `docuseal_templates`. A template can be its share link
    (`https://forms.example.org/d/AbCdEf`), the slug (`AbCdEf`) or its number. Leave the list empty to hide the button.
 
 The container needs to reach your DocuSeal address. If a template can't be found or the key is rejected, the notice on screen says so.

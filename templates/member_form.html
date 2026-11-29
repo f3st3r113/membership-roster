@@ -28,10 +28,10 @@
     {% endif %}
     {% if m and v.email %}<a class="btn" href="mailto:{{ v.email }}">E-mail</a>{% endif %}
     {% if m and can_edit and forms_enabled %}
-      {% set sendmsg = ('Send ' ~ forms_count ~ ' DocuSeal form' ~ ('s' if forms_count != 1 else '') ~ ' to ' ~ (m['first_name'] ~ ' ' ~ m['last_name'])|trim ~ ' at ' ~ (m['email'] or '(no e-mail saved)') ~ '?' ~ ((' Note: ' ~ forms_sent ~ '. Send again?') if forms_sent else '')) %}
+      {% set sendmsg = ('Send the ' ~ cfg.docuseal_label ~ ' form' ~ ('s' if forms_count != 1 else '') ~ ' to ' ~ (m['first_name'] ~ ' ' ~ m['last_name'])|trim ~ ' at ' ~ (m['email'] or '(no e-mail saved)') ~ '?' ~ ((' Note: ' ~ forms_sent ~ '. Send again?') if forms_sent else '')) %}
       <button type="submit" class="btn" formaction="{{ url_for('member_send_forms', member_id=m['id']) }}" formnovalidate
-              title="E-mails the DocuSeal forms to the saved e-mail address; unsaved changes on this page are not kept"
-              onclick='return confirm({{ sendmsg|tojson }})'>Send Forms</button>
+              title="E-mails the {{ cfg.docuseal_label }} forms to the saved e-mail address; unsaved changes on this page are not kept"
+              onclick='return confirm({{ sendmsg|tojson }})'>Send {{ cfg.docuseal_label }} Forms</button>
     {% endif %}
     <a class="btn btn-ghost" href="{{ url_for('members') }}">Close</a>
   </div>
@@ -82,7 +82,7 @@
       <label>Notes <textarea name="notes" rows="9" {{ dis }}>{{ v.notes }}</textarea></label>
       {% if forms %}
       <div class="forms-status">
-        <strong>DocuSeal forms</strong>
+        <strong>{{ cfg.docuseal_label }} forms</strong>
         <ul>{% for f in forms %}<li>{{ f['template_name'] }}: {% if f['status'] == 'completed' %}<span class="ok">signed {{ f['completed_at'] }}</span>{% elif f['status'] == 'pending' %}sent {{ f['sent_at'] }}, waiting for signature{% else %}{{ f['status'] }}{% endif %}</li>{% endfor %}</ul>
         {% if forms|selectattr('status', 'equalto', 'pending')|list %}<button type="submit" class="btn btn-ghost" formaction="{{ url_for('member_refresh_forms', member_id=m['id']) }}" formnovalidate>Refresh status</button>{% endif %}
       </div>

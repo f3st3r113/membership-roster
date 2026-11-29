@@ -37,6 +37,7 @@ DEFAULTS = {
     "sharepoint_applications_days": 60,
     "docuseal_url": None,
     "docuseal_templates": [],
+    "docuseal_label": "DocuSeal",
     "interviewers": ["Scarano", "Mayers", "Hoffman", "Carlin", "Germain", "Benjamin"],
     "groups": [
         "01-Active Members", "02-Junior Members", "03-In-Active Life Members", "05-Fire Chiefs",
@@ -135,6 +136,7 @@ def _parse(path):
             cfg["docuseal_templates"] = items
         else:
             problems.append("docuseal_templates: expected a list of DocuSeal template links")
+    cfg["docuseal_label"] = _text(raw, "docuseal_label", problems, 40) or cfg["docuseal_label"]
     du = _text(raw, "docuseal_url", problems, 300)
     if du:
         if re.match(r"https?://[^/]+", du):
