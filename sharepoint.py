@@ -301,3 +301,17 @@ def copy_applications(cfg, rel, last, first, days):
         if outcome == "pending":
             notes.append(it["name"])
     return copied, notes
+
+
+def rename_folder(cfg, rel, new_name):
+    """Rename the last part of <sharepoint_folder>/<rel> to new_name. Returns 'renamed' or 'missing' (no such folder)."""
+    drive = _drive_id(cfg)
+    parts = _clean_path(_get(cfg, "sharepoint_folder") or "") + _clean_path(rel)
+    status, p = _graph("PATCH", f"/drives/{drive}/root:/{_enc(parts)}", body={"name": new_name})
+    if status == 404:
+        return "missing"
+    if status == 409:
+        raise SharePointError(f"A SharePoint folder named '{new_name}' already exists there.")
+    if status != 200:
+        raise SharePointError(f"Could not rename the SharePoint folder ({status}). {_err(p)}")
+    return "renamed"

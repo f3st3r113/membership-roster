@@ -157,7 +157,7 @@ and puts a filled-in New Member Interview form (PDF) in it:
 e.g. run on 28 Nov 2026:  /nmd/2026/12-December/2103_Johnson_Roberto/New_Member_Interview_Johnson_Roberto_2026-11-28.pdf
 ```
 
-If there is no ID # the folder starts with an underscore (`_Johnson_Roberto`). If the folder already exists the new form is
+If there is no ID # the folder starts with an underscore (`_Johnson_Roberto`). When an ID # is added or changed later (or the name is corrected), saving the member **renames that same folder** (in SharePoint and the local folder) instead of making a new one, and the links in Notes follow it; ticking *Create new member folder* again reuses the member's existing folder. If a folder with the new name already exists, nothing is renamed and a notice says so. Folders made before this version aren't tracked and have to be renamed by hand. If the folder already exists the new form is
 simply added to it (a form with the same name, i.e. the same member on the same day, is replaced). The box is unticked each time the page
 loads, so a folder is only made when you ask for it. If the Membership Class (or Response Type) isn't filled in yet, the
 folder is still created and a notice says the form needs them; fill them in and save again with the box ticked to add the form.

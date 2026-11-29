@@ -652,8 +652,16 @@ def _write_sharepoint(c, rel, name, pdf):
 APPLICATIONS = "SharePoint applications"
 
 
-def folder_rel(m, c):
-    """<year>/<MM-Month>/<ID>_<Last>_<First> for NEXT month: where a new member's folder goes."""
+def folder_rel(m, c, member_id=None):
+    """<year>/<MM-Month>/<ID>_<Last>_<First>: where a member's folder goes. A member who already has a folder
+    keeps its year and month; otherwise it is NEXT month."""
+    if member_id:
+        known = get_db().execute("SELECT rel FROM member_folders WHERE member_id = ?", (member_id,)).fetchone()
+        if known:
+            leaf = ivw.folder_name(m["member_id"], m["last_name"], m["first_name"])
+            if not leaf or ".." in leaf or "/" in leaf:
+                raise ivw.InterviewError("The member's name or ID # gives an invalid folder name.")
+            return known["rel"].rsplit("/", 1)[0] + "/" + leaf
     now = settings.now_local(c.timezone)
     year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
     rel = f"{year}/{month:02d}-{ivw.MONTHS[month - 1]}/" + ivw.folder_name(
@@ -663,7 +671,7 @@ def folder_rel(m, c):
     return rel
 
 
-def create_member_folder(m):
+def create_member_folder(m, member_id=None):
     """Make <year>/<MM-Month>/<ID>_<Last>_<First>/ for NEXT month in each storage place (local folder and/or
     SharePoint) and put a filled-in New Member Interview PDF in it. Returns (folder, pdf name or None,
     problem or None, results): results is a list of (place, ok, text, link). The folder is made even when the
@@ -671,7 +679,7 @@ def create_member_folder(m):
     c = cfg()
     targets = storage_targets(c)
     now = settings.now_local(c.timezone)
-    rel = folder_rel(m, c)
+    rel = folder_rel(m, c, member_id)
     name = pdf = problem = None
     try:
         req = ivw.requirements(m["membership_class"], m["response_type"])
@@ -738,14 +746,68 @@ def add_note_link(member_id, link, pdf_name):
     db.commit()
 
 
+def sync_member_folder(member_id, values):
+    """After a member is saved: if a folder was made for them earlier and its name no longer matches (an ID # was
+    assigned or changed, or the name was corrected), rename that folder (SharePoint and/or local) instead of
+    leaving it behind and making a new one. Links in Notes and the remembered paths follow the new name."""
+    db = get_db()
+    rec = db.execute("SELECT rel FROM member_folders WHERE member_id = ?", (member_id,)).fetchone()
+    if not rec:
+        return
+    c = cfg()
+    old_rel = rec["rel"]
+    try:
+        new_rel = folder_rel(values, c, member_id)
+        targets = storage_targets(c)
+    except ivw.InterviewError:
+        return
+    if new_rel == old_rel:
+        return
+    old_leaf, new_leaf = old_rel.rsplit("/", 1)[1], new_rel.rsplit("/", 1)[1]
+    ok = True
+    for place in targets:
+        try:
+            if place == "sharepoint":
+                sharepoint.rename_folder(c, old_rel, new_leaf)
+            else:
+                root = Path(os.environ["NEW_MEMBER_DIR"].strip())
+                src, dst = root / old_rel, root / new_rel
+                if src.is_dir():
+                    if dst.exists():
+                        raise ivw.InterviewError(f"A local folder named '{new_leaf}' already exists there.")
+                    os.rename(src, dst)
+        except (ivw.InterviewError, sharepoint.SharePointError, OSError) as exc:
+            ok = False
+            app.logger.warning("renaming member folder (%s) failed: %s", place, exc)
+            flash(f"Member saved, but the {'SharePoint' if place == 'sharepoint' else 'local'} folder "
+                  f"'{old_leaf}' could not be renamed to '{new_leaf}': {exc}", "error")
+            break  # leave the rest as they are; the next save tries again
+    if not ok:
+        return
+    db.execute("UPDATE member_folders SET rel = ? WHERE member_id = ?", (new_rel, member_id))
+    db.execute("UPDATE docuseal_forms SET saved = replace(saved, ?, ?) WHERE member_id = ?", (old_rel, new_rel, member_id))
+    row = db.execute("SELECT notes FROM members WHERE id = ?", (member_id,)).fetchone()
+    if row and row["notes"]:
+        from urllib.parse import quote
+        # only whole folder names inside a path (.../<folder>/...), never a piece of a file name
+        notes = row["notes"]
+        for old_seg, new_seg in (("/" + quote(old_leaf) + "/", "/" + quote(new_leaf) + "/"),
+                                 ("/" + old_leaf + "/", "/" + new_leaf + "/")):
+            notes = notes.replace(old_seg, new_seg)
+        if notes != row["notes"]:
+            db.execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
+    db.commit()
+    flash(f"Member folder renamed: {old_leaf} \u2192 {new_leaf}.", "ok")
+
+
 def folder_after_save(values, member_id):
     """Runs after a successful Save / Save and New when 'Create new member folder' is ticked."""
     try:
-        rel, pdf, problem, results = create_member_folder(values)
+        rel, pdf, problem, results = create_member_folder(values, member_id)
     except ivw.InterviewError as exc:
         flash(f"Member saved, but no folder was made: {exc}", "error")
         return
-    if any(label == "SharePoint" and ok for label, ok, _, _ in results):
+    if any(ok for label, ok, _, _ in results if label != APPLICATIONS):
         get_db().execute("INSERT OR REPLACE INTO member_folders (member_id, rel) VALUES (?, ?)", (member_id, rel))
         get_db().commit()
     for label, ok, text, link in results:
@@ -878,6 +940,7 @@ def member_edit(member_id):
             )
             get_db().commit()
             flash("Saved.", "ok")
+            sync_member_folder(member_id, values)
             if request.form.get("create_folder") == "1":
                 folder_after_save(values, member_id)
             if request.form.get("action") == "save_new":
