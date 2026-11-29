@@ -85,7 +85,7 @@
         {% if forms|selectattr('status', 'equalto', 'pending')|list %}<button type="submit" class="btn btn-ghost" formaction="{{ url_for('member_refresh_forms', member_id=m['id']) }}" formnovalidate>Refresh status</button>{% endif %}
       </div>
       {% endif %}
-      {% for u in v.notes|urls %}<div class="note-link"><a href="{{ u }}" target="_blank" rel="noopener noreferrer">Open link{{ ' ' ~ loop.index if loop.length > 1 }}: {{ u|truncate(60) }}</a></div>
+      {% for l in v.notes|note_links %}<div class="note-link"><a href="{{ l.url }}" target="_blank" rel="noopener noreferrer" title="{{ l.title }}">{{ l.label }}</a></div>
       {% endfor %}
     </div>
   </div>

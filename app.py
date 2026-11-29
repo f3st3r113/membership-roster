@@ -804,6 +804,24 @@ def application_fields(item_id):
     return {"file": name, "fields": fields, "notes": notes}
 
 
+@app.template_filter("note_links")
+def note_links_filter(text):
+    """Web links in Notes with a short label: Interview Form / SharePoint (set in config.yaml) or 'Link'.
+    Returns [{url, label, title}]; the title is the rest of the note line (for example which form it is)."""
+    c = cfg()
+    out, seen = [], set()
+    for line in (text or "").splitlines():
+        low = line.lower()
+        label = (c.interview_link_label if "interview form" in low
+                 else c.sharepoint_link_label if "saved to sharepoint" in low else "Link")
+        for u in re.findall(r"https://[^\s<>\"']+", line):
+            u = u.rstrip(".,;)")
+            if u not in seen:
+                seen.add(u)
+                out.append({"url": u, "label": label, "title": line.replace(u, "").strip(" :")})
+    return out
+
+
 @app.template_filter("urls")
 def urls_filter(text):
     """Web links (https://...) found in a block of text, without duplicates."""

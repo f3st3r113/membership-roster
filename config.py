@@ -38,6 +38,8 @@ DEFAULTS = {
     "docuseal_url": None,
     "docuseal_templates": [],
     "docuseal_label": "DocuSeal",
+    "interview_link_label": "Interview Form",
+    "sharepoint_link_label": "SharePoint",
     "docuseal_save_to_sharepoint": False,
     "interviewers": ["Scarano", "Mayers", "Hoffman", "Carlin", "Germain", "Benjamin"],
     "groups": [
@@ -143,6 +145,8 @@ def _parse(path):
             cfg["docuseal_save_to_sharepoint"] = v
         else:
             problems.append("docuseal_save_to_sharepoint: expected true or false")
+    for key in ("interview_link_label", "sharepoint_link_label"):
+        cfg[key] = _text(raw, key, problems, 40) or cfg[key]
     cfg["docuseal_label"] = _text(raw, "docuseal_label", problems, 40) or cfg["docuseal_label"]
     du = _text(raw, "docuseal_url", problems, 300)
     if du:

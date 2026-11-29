@@ -171,7 +171,7 @@ ticking the box shows a notice instead (unless SharePoint is set up, see below).
 `storage` in `config.yaml` chooses where the folders go: `auto` (every place that is set up; the default),
 `local`, `sharepoint`, or `both`. SharePoint files land in
 `<library>/<sharepoint_folder>/<year>/<MM-Month>/<ID>_<Last>_<First>/`. A form with the same name (same member, same day) is replaced; the date is part of the name, so another day keeps the earlier one.
-The link to the PDF in SharePoint is added to the member's **Notes** as a line `New Member Interview form: <link>` (once; saving again doesn't repeat it), and any web links in Notes show as clickable "Open link" lines under the box.
+The link to the PDF in SharePoint is added to the member's **Notes** as a line `New Member Interview form: <link>` (once; saving again doesn't repeat it), and web links in Notes show as clickable links under the box, labelled **Interview Form** or **SharePoint** (change the wording with `interview_link_label` and `sharepoint_link_label` in `config.yaml`); hover over one to see which form it is.
 **Find application (Add Member page).** With SharePoint and `sharepoint_applications_folder` set, the Add Member page has a
 **Find application** box. Type Last name (and First name if you like), click **Search**, then **Use** next to the file you want.
 The app reads the application PDF and fills in the form: First/Last Name, Street, City, State (always the two-letter code, also when typed in full on the form), Zip,
