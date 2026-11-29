@@ -143,11 +143,27 @@ def prefill_values(template, member):
     return out
 
 
-def send_forms(cfg, name, email, member=None):
+def list_templates(cfg):
+    """[{ref, name}] for each configured template (the name falls back to the reference if DocuSeal can't be asked)."""
+    out = []
+    for raw in _get(cfg, "docuseal_templates"):
+        ref = _ref(raw)
+        try:
+            name = _template(cfg, ref)["name"]
+        except DocuSealError:
+            name = str(raw)
+        out.append({"ref": str(ref), "name": name})
+    return out
+
+
+def send_forms(cfg, name, email, member=None, only=None):
     """E-mail every configured template to the member for signing. Returns a list of
-    (template name, ok, text, submission id or None); one failing template doesn't stop the others."""
+    (template name, ok, text, submission id or None); one failing template doesn't stop the others.
+    `only` (a collection of template references from list_templates) limits which ones are sent."""
     out = []
     for ref in (_ref(r) for r in _get(cfg, "docuseal_templates")):
+        if only is not None and str(ref) not in only:
+            continue
         label = str(ref)
         try:
             t = _template(cfg, ref)

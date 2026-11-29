@@ -237,7 +237,7 @@ The rules are in `interview.py`; the layout is `templates/interview.html`.
 
 If you run [DocuSeal](https://github.com/docusealco/docuseal), a member's page gets a **Send Forms** button (named by `docuseal_label` in `config.yaml`, for example **Send Background/Arson Forms**) that e-mails each
 configured DocuSeal template to the member's saved e-mail address for signing (one e-mail per template; the member is the signer).
-Editors and administrators can use it. It asks for confirmation first, and asks again ("Send again?") if forms were sent before.
+Editors and administrators can use it. Clicking it opens a window with a tick box for each form (all ticked), so you can untick any you don't want to send; forms already sent to that member are marked in the list.
 **Pre-filled fields.** The app reads each template's fields from DocuSeal and fills the member's own text fields by their names:
 Last Name, First Name, Address (or Street Address), City, State, Zip (or Zip Code / Postal Code), the combined *City State Zip*
 (filled as `Cicero, NY 13039`) and *Lastname, Firstname* (filled as `Cervantes, Evan`). Other fields, signatures, dates and fields for

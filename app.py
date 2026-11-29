@@ -986,6 +986,24 @@ def member_refresh_forms(member_id):
     return redirect(url_for("member_edit", member_id=member_id))
 
 
+@app.route("/members/<int:member_id>/forms/choices")
+@edit_required
+def member_forms_choices(member_id):
+    row = get_db().execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
+    c = cfg()
+    if row is None or not docuseal.is_configured(c):
+        return {"error": "DocuSeal is not set up."}, 400
+    sent = {r["template_name"]: r for r in get_db().execute(
+        "SELECT * FROM docuseal_forms WHERE member_id = ? ORDER BY id", (member_id,))}
+    templates = docuseal.list_templates(c)
+    for t in templates:
+        r = sent.get(t["name"])
+        t["history"] = ("" if r is None else f"signed {r['completed_at']}" if r["status"] == "completed"
+                        else f"already sent {r['sent_at']}, waiting" if r["status"] == "pending" else f"{r['status']}")
+    return {"templates": templates, "name": " ".join(p for p in (row["first_name"], row["last_name"]) if p),
+            "email": row["email"] or "", "label": c.docuseal_label}
+
+
 @app.route("/members/<int:member_id>/send-forms", methods=["POST"])
 @edit_required
 def member_send_forms(member_id):
@@ -1002,7 +1020,13 @@ def member_send_forms(member_id):
         flash("This member has no saved e-mail address. Add one, click Save, then send the forms.", "error")
         return back
     name = " ".join(p for p in (row["first_name"], row["last_name"]) if p)
-    results = docuseal.send_forms(c, name, email, dict(row))
+    only = None
+    if request.form.get("chosen"):  # the Send Forms window: only the ticked forms
+        only = set(request.form.getlist("template"))
+        if not only:
+            flash("No forms were selected, so nothing was sent.", "error")
+            return back
+    results = docuseal.send_forms(c, name, email, dict(row), only)
     sent = [label for label, ok, _, _ in results if ok]
     today = settings.now_local(c.timezone).date().isoformat()
     for label, ok, text, sub_id in results:

@@ -28,10 +28,8 @@
     {% endif %}
     {% if m and v.email %}<a class="btn" href="mailto:{{ v.email }}">E-mail</a>{% endif %}
     {% if m and can_edit and forms_enabled %}
-      {% set sendmsg = ('Send the ' ~ cfg.docuseal_label ~ ' form' ~ ('s' if forms_count != 1 else '') ~ ' to ' ~ (m['first_name'] ~ ' ' ~ m['last_name'])|trim ~ ' at ' ~ (m['email'] or '(no e-mail saved)') ~ '?' ~ ((' Note: ' ~ forms_sent ~ '. Send again?') if forms_sent else '')) %}
-      <button type="submit" class="btn" formaction="{{ url_for('member_send_forms', member_id=m['id']) }}" formnovalidate
-              title="E-mails the {{ cfg.docuseal_label }} forms to the saved e-mail address; unsaved changes on this page are not kept"
-              onclick='return confirm({{ sendmsg|tojson }})'>Send Forms</button>
+      <button type="button" class="btn" id="send-forms-btn" data-url="{{ url_for('member_forms_choices', member_id=m['id']) }}"
+              title="Choose which {{ cfg.docuseal_label }} forms to e-mail to the saved e-mail address">Send Forms</button>
     {% endif %}
     <a class="btn btn-ghost" href="{{ url_for('members') }}">Close</a>
   </div>
@@ -92,6 +90,25 @@
     </div>
   </div>
 </form>
+
+{% if m and can_edit and forms_enabled %}
+<dialog id="send-forms-dialog" class="send-dialog">
+  <form method="post" action="{{ url_for('member_send_forms', member_id=m['id']) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="chosen" value="1">
+    <h2 id="sfd-title">Send {{ cfg.docuseal_label }} forms</h2>
+    <p id="sfd-to" class="muted"></p>
+    <div id="sfd-list">Loading…</div>
+    <p id="sfd-msg" class="app-msg bad"></p>
+    <div class="dialog-buttons">
+      <button class="btn btn-primary" id="sfd-send" disabled>Send</button>
+      <button type="button" class="btn" id="sfd-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<script src="{{ url_for('static', filename='sendforms.js') }}"></script>
+{% endif %}
+
 
 {% if m and current_user['is_admin'] %}
 <form method="post" action="{{ url_for('member_delete', member_id=m['id']) }}" class="delete-form"
