@@ -27,7 +27,6 @@
       <button class="btn" name="action" value="save_new">Save and New</button>
     {% endif %}
     {% if m and v.email %}<a class="btn" href="mailto:{{ v.email }}">E-mail</a>{% endif %}
-    {% if m %}<a class="btn" href="{{ url_for('member_vcard', member_id=m['id']) }}">Save as Contact (.vcf)</a>{% endif %}
     {% if m and can_edit and forms_enabled %}
       {% set sendmsg = ('Send ' ~ forms_count ~ ' DocuSeal form' ~ ('s' if forms_count != 1 else '') ~ ' to ' ~ (m['first_name'] ~ ' ' ~ m['last_name'])|trim ~ ' at ' ~ (m['email'] or '(no e-mail saved)') ~ '?' ~ ((' Note: ' ~ forms_sent ~ '. Send again?') if forms_sent else '')) %}
       <button type="submit" class="btn" formaction="{{ url_for('member_send_forms', member_id=m['id']) }}" formnovalidate

@@ -8,7 +8,7 @@ All data lives in a single `data/` folder, and member data is never part of this
 | Access | Web app |
 |---|---|
 | Contacts table | `members` table (import your Access export with `import-csv`; original IDs are kept) |
-| Contact details form | **Members** list (search, filters, 10/25/50/100 members per page (your choice is remembered), columns fit their content) and the **Add/Update Member** form, with *Go to*, *Save and New*, *E-mail*, *Save as Contact (.vcf)* |
+| Contact details form | **Members** list (search, filters, 10/25/50/100 members per page (your choice is remembered), columns fit their content) and the **Add/Update Member** form, with *Go to*, *Save and New*, *E-mail* |
 | Membership Roster report | **Save As PDF/Print**: active members grouped by membership status (each group on its own page), sorted by last/first name, banner on page 1, confidentiality footer and page numbers. Several job titles print on separate lines |
 | Welcome form buttons | Buttons across the top of every page |
 | Mobile Info export (MobileInfo.xlsx + PowerShell, mi.json) | **Export Mobile Info** (administrators only), see [Mobile Info](#mobile-info-mijson) |
@@ -340,7 +340,7 @@ Branding and membership groups are set in `config.yaml`, which lives in the data
 | Setting | What it does |
 |---|---|
 | `department_name` | Page banner, browser tab titles |
-| `formal_name` | Printed/PDF roster and contact cards (.vcf). Optional, defaults to `department_name` |
+| `formal_name` | Printed/PDF roster. Optional, defaults to `department_name` |
 | `logo_file` | Logo image (png, jpg, gif, svg, webp; max 2 MB). A plain file name is looked up in the data folder; if missing, the built-in logo is used |
 | `theme_color` | Hex color for the banner, buttons and links (for example `"#1d9a45"`). Dark mode adjusts it automatically. White text is drawn on it, so pick a medium or dark color |
 | `roster_banner_color` | Hex color of the banner strip on the printed roster |

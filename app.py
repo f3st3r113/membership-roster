@@ -899,39 +899,6 @@ def member_delete(member_id):
     return redirect(url_for("members"))
 
 
-def _vcard_escape(text):
-    return (text or "").replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
-
-
-@app.route("/members/<int:member_id>.vcf")
-@login_required
-def member_vcard(member_id):
-    m = get_db().execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
-    if m is None:
-        abort(404)
-    e = _vcard_escape
-    lines = [
-        "BEGIN:VCARD", "VERSION:3.0",
-        f"N:{e(m['last_name'])};{e(m['first_name'])};;;",
-        f"FN:{e((m['first_name'] + ' ' + m['last_name']).strip())}",
-        f"ORG:{e(cfg().formal_name)}",
-    ]
-    if m["job_title"]:
-        lines.append(f"TITLE:{e(oneline(m['job_title']))}")
-    if m["mobile_phone"]:
-        lines.append(f"TEL;TYPE=CELL:{e(m['mobile_phone'])}")
-    if m["home_phone"]:
-        lines.append(f"TEL;TYPE=HOME:{e(m['home_phone'])}")
-    if m["email"]:
-        lines.append(f"EMAIL;TYPE=INTERNET:{e(m['email'])}")
-    if m["address"] or m["city"]:
-        lines.append(f"ADR;TYPE=HOME:;;{e(oneline(m['address']))};{e(m['city'])};{e(m['state'])};{e(m['zip'])};")
-    lines.append("END:VCARD")
-    name = "".join(ch for ch in f"{m['first_name']}_{m['last_name']}" if ch.isalnum() or ch == "_") or "member"
-    return Response("\r\n".join(lines) + "\r\n", mimetype="text/vcard",
-                    headers={"Content-Disposition": f'attachment; filename="{name}.vcf"'})
-
-
 # --------------------------------------------------------------------------
 # roster report
 # --------------------------------------------------------------------------
