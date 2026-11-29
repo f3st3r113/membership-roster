@@ -31,7 +31,7 @@
       {% set sendmsg = ('Send the ' ~ cfg.docuseal_label ~ ' form' ~ ('s' if forms_count != 1 else '') ~ ' to ' ~ (m['first_name'] ~ ' ' ~ m['last_name'])|trim ~ ' at ' ~ (m['email'] or '(no e-mail saved)') ~ '?' ~ ((' Note: ' ~ forms_sent ~ '. Send again?') if forms_sent else '')) %}
       <button type="submit" class="btn" formaction="{{ url_for('member_send_forms', member_id=m['id']) }}" formnovalidate
               title="E-mails the {{ cfg.docuseal_label }} forms to the saved e-mail address; unsaved changes on this page are not kept"
-              onclick='return confirm({{ sendmsg|tojson }})'>Send {{ cfg.docuseal_label }} Forms</button>
+              onclick='return confirm({{ sendmsg|tojson }})'>Send Forms</button>
     {% endif %}
     <a class="btn btn-ghost" href="{{ url_for('members') }}">Close</a>
   </div>

@@ -85,16 +85,65 @@ def _template(cfg, ref):
         item = rows[0] if status == 200 and rows else None
     if not item:
         raise DocuSealError(f"DocuSeal template '{ref}' was not found ({status}). {_err(p)}")
-    submitters = item.get("submitters")
-    if not submitters:
-        status, full = _call(cfg, "GET", f"/templates/{item['id']}")
-        submitters = (full or {}).get("submitters") if status == 200 and isinstance(full, dict) else None
-    role = (submitters or [{}])[0].get("name") or "First Party"
-    _cache[key] = {"id": item["id"], "name": item.get("name") or str(ref), "role": role}
+    status, full = _call(cfg, "GET", f"/templates/{item['id']}")
+    full = full if status == 200 and isinstance(full, dict) else item
+    submitters = full.get("submitters") or item.get("submitters") or [{}]
+    signer = submitters[0]
+    _cache[key] = {"id": item["id"], "name": item.get("name") or str(ref), "role": signer.get("name") or "First Party",
+                   "signer_uuid": signer.get("uuid"), "fields": full.get("fields") or []}
     return _cache[key]
 
 
-def send_forms(cfg, name, email):
+def _norm(text):
+    return "".join(ch for ch in str(text).casefold() if ch.isalnum())
+
+
+_TEXT_TYPES = {"text", "cells"}
+_SIMPLE = {
+    "last_name": {"lastname", "last", "surname", "familyname"},
+    "first_name": {"firstname", "first", "givenname"},
+    "address": {"address", "streetaddress", "street", "address1", "streetaddress1", "mailingaddress",
+                "homeaddress", "residenceaddress"},
+    "city": {"city", "town"},
+    "state": {"state", "province"},
+    "zip": {"zip", "zipcode", "postalcode", "zippostalcode", "postcode"},
+}
+_CSZ = {"citystatezip", "citystatezipcode", "citystatepostalcode", "csz"}
+
+
+def prefill_values(template, member):
+    """{field name: value} for the signer's text fields whose names look like Last/First name, Address,
+    City, State, Zip (or the combined 'City, State Zip' / 'Last, First'). Fields with no match are left alone."""
+    last, first = (member.get("last_name") or "").strip(), (member.get("first_name") or "").strip()
+    street = " ".join((member.get("address") or "").split())
+    city, state, zip_ = [(member.get(k) or "").strip() for k in ("city", "state", "zip")]
+    csz = " ".join(p for p in (f"{city}," if city and (state or zip_) else city, state, zip_) if p)
+    plain = {"last_name": last, "first_name": first, "address": street, "city": city, "state": state, "zip": zip_}
+    out = {}
+    for f in template.get("fields") or []:
+        name, kind = f.get("name") or "", f.get("type") or "text"
+        if not name or kind not in _TEXT_TYPES:
+            continue
+        if f.get("submitter_uuid") and template.get("signer_uuid") and f["submitter_uuid"] != template["signer_uuid"]:
+            continue
+        n = _norm(name)
+        value = None
+        if n in _CSZ:
+            value = csz
+        elif "last" in n and "first" in n and "name" in n or n in {"lastfirst", "lastnamefirstname"}:
+            value = ", ".join(p for p in (last, first) if p) if n.index("last") < n.index("first") else \
+                " ".join(p for p in (first, last) if p)
+        else:
+            for key, names in _SIMPLE.items():
+                if n in names:
+                    value = plain[key]
+                    break
+        if value:
+            out[name] = value
+    return out
+
+
+def send_forms(cfg, name, email, member=None):
     """E-mail every configured template to the member for signing. Returns a list of
     (template name, ok, text, submission id or None); one failing template doesn't stop the others."""
     out = []
@@ -106,11 +155,15 @@ def send_forms(cfg, name, email):
             submitter = {"role": t["role"], "email": email}
             if name:
                 submitter["name"] = name
+            prefilled = prefill_values(t, member or {})
+            if prefilled:  # editable (readonly false): the member can correct anything before signing
+                submitter["fields"] = [{"name": k, "default_value": v, "readonly": False} for k, v in prefilled.items()]
             status, p = _call(cfg, "POST", "/submissions",
                               {"template_id": t["id"], "send_email": True, "submitters": [submitter]})
             if status not in (200, 201):
                 raise DocuSealError(f"DocuSeal could not send it ({status}). {_err(p)}")
-            out.append((label, True, "sent", _submission_id(p)))
+            out.append((label, True, "sent" + (f" (pre-filled {len(prefilled)} field{'s' if len(prefilled) != 1 else ''})" if prefilled else ""),
+                        _submission_id(p)))
         except DocuSealError as exc:
             out.append((label, False, str(exc), None))
     return out

@@ -935,7 +935,7 @@ def member_send_forms(member_id):
         flash("This member has no saved e-mail address. Add one, click Save, then send the forms.", "error")
         return back
     name = " ".join(p for p in (row["first_name"], row["last_name"]) if p)
-    results = docuseal.send_forms(c, name, email)
+    results = docuseal.send_forms(c, name, email, dict(row))
     sent = [label for label, ok, _, _ in results if ok]
     today = settings.now_local(c.timezone).date().isoformat()
     for label, ok, text, sub_id in results:
@@ -944,7 +944,7 @@ def member_send_forms(member_id):
                              "VALUES (?, ?, ?, ?)", (member_id, label, sub_id, today))
             get_db().commit()
         if ok:
-            flash(f"{c.docuseal_label}: {label} sent to {email}.", "ok")
+            flash(f"{c.docuseal_label}: {label} sent to {email}" + (text[4:] if text.startswith("sent (") else "") + ".", "ok")
         else:
             app.logger.warning("DocuSeal send failed (%s): %s", label, text)
             flash(f"{c.docuseal_label}: {label} was NOT sent. {text}", "error")
