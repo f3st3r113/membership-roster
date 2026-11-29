@@ -80,6 +80,13 @@
         </label>
       </div>
       <label>Notes <textarea name="notes" rows="9" {{ dis }}>{{ v.notes }}</textarea></label>
+      {% if forms %}
+      <div class="forms-status">
+        <strong>DocuSeal forms</strong>
+        <ul>{% for f in forms %}<li>{{ f['template_name'] }}: {% if f['status'] == 'completed' %}<span class="ok">signed {{ f['completed_at'] }}</span>{% elif f['status'] == 'pending' %}sent {{ f['sent_at'] }}, waiting for signature{% else %}{{ f['status'] }}{% endif %}</li>{% endfor %}</ul>
+        {% if forms|selectattr('status', 'equalto', 'pending')|list %}<button type="submit" class="btn btn-ghost" formaction="{{ url_for('member_refresh_forms', member_id=m['id']) }}" formnovalidate>Refresh status</button>{% endif %}
+      </div>
+      {% endif %}
       {% for u in v.notes|urls %}<div class="note-link"><a href="{{ u }}" target="_blank" rel="noopener noreferrer">Open link{{ ' ' ~ loop.index if loop.length > 1 }}: {{ u|truncate(60) }}</a></div>
       {% endfor %}
     </div>

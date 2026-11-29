@@ -39,7 +39,7 @@ def _ref(value):
     return urllib.parse.urlparse(s).path.rstrip("/").rsplit("/", 1)[-1] if "://" in s else s
 
 
-def _call(cfg, method, path, body=None):
+def _call(cfg, method, path, body=None, timeout=TIMEOUT):
     base = str(_get(cfg, "docuseal_url")).rstrip("/")
     if not base.endswith("/api"):
         base += "/api"
@@ -49,7 +49,7 @@ def _call(cfg, method, path, body=None):
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             status, raw = r.status, r.read()
     except urllib.error.HTTPError as e:
         status, raw = e.code, e.read()
@@ -95,8 +95,8 @@ def _template(cfg, ref):
 
 
 def send_forms(cfg, name, email):
-    """E-mail every configured template to the member for signing. Returns a list of (template name, ok, text);
-    one failing template doesn't stop the others."""
+    """E-mail every configured template to the member for signing. Returns a list of
+    (template name, ok, text, submission id or None); one failing template doesn't stop the others."""
     out = []
     for ref in (_ref(r) for r in _get(cfg, "docuseal_templates")):
         label = str(ref)
@@ -110,7 +110,45 @@ def send_forms(cfg, name, email):
                               {"template_id": t["id"], "send_email": True, "submitters": [submitter]})
             if status not in (200, 201):
                 raise DocuSealError(f"DocuSeal could not send it ({status}). {_err(p)}")
-            out.append((label, True, "sent"))
+            out.append((label, True, "sent", _submission_id(p)))
         except DocuSealError as exc:
-            out.append((label, False, str(exc)))
+            out.append((label, False, str(exc), None))
     return out
+
+
+def _submission_id(payload):
+    """The create-submission answer is a list of submitters (older versions) or one submission object."""
+    try:
+        if isinstance(payload, list) and payload:
+            return int(payload[0]["submission_id"])
+        if isinstance(payload, dict):
+            if "submission_id" in payload:
+                return int(payload["submission_id"])
+            if payload.get("submitters"):
+                return int(payload["submitters"][0]["submission_id"])
+            return int(payload["id"])
+    except (KeyError, TypeError, ValueError, IndexError):
+        pass
+    return None
+
+
+def submission_status(cfg, submission_id):
+    """('pending' | 'completed' | 'declined' | 'expired', completed_at ISO text or ''). Raises DocuSealError."""
+    status, p = _call(cfg, "GET", f"/submissions/{int(submission_id)}", timeout=8)
+    if status == 404:
+        return "missing", ""
+    if status != 200 or not isinstance(p, dict):
+        raise DocuSealError(f"DocuSeal status check failed ({status}). {_err(p)}")
+    subs = p.get("submitters") or [{}]
+    state = str(p.get("status") or "").lower()
+    if state not in ("completed", "declined", "expired"):
+        if p.get("archived_at"):
+            state = "expired"
+        elif any(str(x.get("status", "")).lower() == "declined" for x in subs):
+            state = "declined"
+        elif subs and all(str(x.get("status", "")).lower() == "completed" for x in subs):
+            state = "completed"
+        else:
+            state = "pending"
+    done = p.get("completed_at") or max((x.get("completed_at") or "" for x in subs), default="")
+    return state, done

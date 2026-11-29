@@ -86,6 +86,17 @@ CREATE TABLE IF NOT EXISTS members (
     active            INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_members_name ON members(last_name COLLATE NOCASE, first_name COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS docuseal_forms (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id      INTEGER NOT NULL,
+    template_name  TEXT NOT NULL,
+    submission_id  INTEGER NOT NULL,
+    sent_at        TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'pending',
+    completed_at   TEXT NOT NULL DEFAULT '',
+    checked_at     REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_docuseal_member ON docuseal_forms(member_id);
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -811,6 +822,8 @@ def member_new():
 @app.route("/members/<int:member_id>", methods=["GET", "POST"])
 @login_required
 def member_edit(member_id):
+    if request.method == "GET":
+        refresh_forms(member_id)
     row = get_db().execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
     if row is None:
         abort(404)
@@ -837,7 +850,9 @@ def member_edit(member_id):
     return render_template("member_form.html", m=row, v=values, statuses=all_statuses(),
                            create_folder=request.form.get("create_folder") == "1",
                            forms_enabled=forms_enabled(), forms_sent=forms_last_sent(row["notes"]),
-                           forms_count=len(cfg().docuseal_templates))
+                           forms_count=len(cfg().docuseal_templates),
+                           forms=get_db().execute("SELECT * FROM docuseal_forms WHERE member_id = ? ORDER BY id",
+                                                  (member_id,)).fetchall())
 
 
 FORMS_NOTE = "DocuSeal forms sent"
@@ -851,6 +866,58 @@ def forms_last_sent(notes):
     """The last 'DocuSeal forms sent <date>' line in Notes (for the 'send again?' question), or ''."""
     lines = [ln.strip() for ln in (notes or "").splitlines() if ln.strip().startswith(FORMS_NOTE)]
     return lines[-1] if lines else ""
+
+
+def _local_date(iso_text, c):
+    """'2026-11-30T14:03:11Z' -> '2026-11-30' in the configured time zone (today if it can't be read)."""
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(iso_text.replace("Z", "+00:00")).astimezone(
+            settings.ZoneInfo(c.timezone)).date().isoformat()
+    except (ValueError, AttributeError):
+        return settings.now_local(c.timezone).date().isoformat()
+
+
+def refresh_forms(member_id, force=False):
+    """Ask DocuSeal about this member's forms that are still waiting; note completed ones in Notes.
+    At most once a minute per form unless forced. Never raises: a failure is logged and the page still loads."""
+    c = cfg()
+    if not docuseal.is_configured(c):
+        return
+    db = get_db()
+    now = time.time()
+    rows = db.execute("SELECT * FROM docuseal_forms WHERE member_id = ? AND status = 'pending'", (member_id,)).fetchall()
+    for r in rows:
+        if not force and now - r["checked_at"] < 60:
+            continue
+        db.execute("UPDATE docuseal_forms SET checked_at = ? WHERE id = ?", (now, r["id"]))
+        db.commit()
+        try:
+            state, done = docuseal.submission_status(c, r["submission_id"])
+        except docuseal.DocuSealError as exc:
+            app.logger.warning("DocuSeal status check failed for member %s: %s", member_id, exc)
+            return
+        if state == "pending":
+            continue
+        day = _local_date(done, c) if state == "completed" else ""
+        db.execute("UPDATE docuseal_forms SET status = ?, completed_at = ? WHERE id = ?", (state, day, r["id"]))
+        if state == "completed":
+            m = db.execute("SELECT notes FROM members WHERE id = ?", (member_id,)).fetchone()
+            line = f"DocuSeal: {r['template_name']} completed {day}"
+            notes = ((m["notes"] or "").rstrip() + "\n" + line).strip() if m else ""
+            if m and len(notes) <= FIELD_MAX["notes"]:
+                db.execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
+        db.commit()
+
+
+@app.route("/members/<int:member_id>/refresh-forms", methods=["POST"])
+@login_required
+def member_refresh_forms(member_id):
+    if get_db().execute("SELECT 1 FROM members WHERE id = ?", (member_id,)).fetchone() is None:
+        abort(404)
+    refresh_forms(member_id, force=True)
+    flash("DocuSeal form status refreshed.", "ok")
+    return redirect(url_for("member_edit", member_id=member_id))
 
 
 @app.route("/members/<int:member_id>/send-forms", methods=["POST"])
@@ -870,15 +937,19 @@ def member_send_forms(member_id):
         return back
     name = " ".join(p for p in (row["first_name"], row["last_name"]) if p)
     results = docuseal.send_forms(c, name, email)
-    sent = [label for label, ok, _ in results if ok]
-    for label, ok, text in results:
+    sent = [label for label, ok, _, _ in results if ok]
+    today = settings.now_local(c.timezone).date().isoformat()
+    for label, ok, text, sub_id in results:
+        if ok and sub_id:
+            get_db().execute("INSERT INTO docuseal_forms (member_id, template_name, submission_id, sent_at) "
+                             "VALUES (?, ?, ?, ?)", (member_id, label, sub_id, today))
+            get_db().commit()
         if ok:
             flash(f"DocuSeal: {label} sent to {email}.", "ok")
         else:
             app.logger.warning("DocuSeal send failed (%s): %s", label, text)
             flash(f"DocuSeal: {label} was NOT sent. {text}", "error")
     if sent:
-        today = settings.now_local(c.timezone).date().isoformat()
         line = f"{FORMS_NOTE} {today}: {', '.join(sent)}"
         notes = ((row["notes"] or "").rstrip() + "\n" + line).strip()
         if len(notes) <= FIELD_MAX["notes"]:
@@ -892,6 +963,7 @@ def member_send_forms(member_id):
 @app.route("/members/<int:member_id>/delete", methods=["POST"])
 @admin_required
 def member_delete(member_id):
+    get_db().execute("DELETE FROM docuseal_forms WHERE member_id = ?", (member_id,))
     cur = get_db().execute("DELETE FROM members WHERE id = ?", (member_id,))
     get_db().commit()
     if cur.rowcount:

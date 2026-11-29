@@ -241,6 +241,12 @@ Editors and administrators can use it. It asks for confirmation first, and asks 
 Each send adds a line to the member's Notes, such as `DocuSeal forms sent 2026-11-29: CPD Background Check, OCSO Arson Check`.
 Click **Save** first if you just changed the e-mail address: the button uses the saved one.
 
+**Tracking.** The app remembers each form it sends. Under Notes, the member's page lists the forms and their status (waiting for
+signature, signed on a date). When someone opens the member's page, the app asks DocuSeal about any forms still waiting (at most
+once a minute per form), and when one has been signed it adds `DocuSeal: <form> completed <date>` to Notes. **Refresh status**
+checks right away. This only uses the connection the app already makes to DocuSeal, so no webhook or open port is needed; the cost is
+that status updates when the page is opened, not the moment the member signs. Forms sent before tracking was added aren't followed.
+
 Setup:
 
 1. In DocuSeal, open **Settings > API** and copy your API key.
