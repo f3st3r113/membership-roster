@@ -378,6 +378,7 @@ Branding and membership groups are set in `config.yaml`, which lives in the data
 | `theme_color` | Hex color for the banner, buttons and links (for example `"#1d9a45"`). Dark mode adjusts it automatically. White text is drawn on it, so pick a medium or dark color |
 | `roster_banner_color` | Hex color of the banner strip on the printed roster |
 | `timezone` | Time zone for "today" (for example `America/New_York`) |
+| `notice_seconds` | Seconds the green/red notices at the top stay before fading away (default 10; `0` keeps them) |
 | `response_types`, `membership_classes` | Choices on the member form |
 | `interviewers` | Names with check boxes at the bottom of the interview form |
 | `groups` | Membership groups in the order shown. The number prefix sorts them and is hidden on the printed roster; the first is the default for new members |

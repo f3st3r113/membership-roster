@@ -38,6 +38,7 @@ DEFAULTS = {
     "docuseal_url": None,
     "docuseal_templates": [],
     "docuseal_label": "DocuSeal",
+    "notice_seconds": 10,
     "docuseal_signers": {},
     "interview_link_label": "Interview Form",
     "sharepoint_link_label": "SharePoint",
@@ -153,6 +154,12 @@ def _parse(path):
             cfg["docuseal_signers"] = {str(k).strip(): v.strip() for k, v in sg.items()}
         else:
             problems.append("docuseal_signers: expected 'Role name: e-mail address' lines")
+    if "notice_seconds" in raw:
+        n = raw["notice_seconds"]
+        if isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 600:
+            cfg["notice_seconds"] = n
+        else:
+            problems.append("notice_seconds: expected a whole number of seconds (0 keeps notices on screen)")
     for key in ("interview_link_label", "sharepoint_link_label"):
         cfg[key] = _text(raw, key, problems, 40) or cfg[key]
     cfg["docuseal_label"] = _text(raw, "docuseal_label", problems, 40) or cfg["docuseal_label"]

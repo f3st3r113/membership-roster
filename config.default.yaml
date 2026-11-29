@@ -105,3 +105,6 @@ sharepoint_link_label: "SharePoint"         # a signed DocuSeal form saved to Sh
 # DocuSeal template with its e-mail address (the first role is always the member). Example for the CPD form:
 # docuseal_signers:
 #   "Cicero PD": "records@cicero-pd.example.org"
+
+# How long the green/red notices at the top of a page stay before they fade away, in seconds. 0 = they stay.
+notice_seconds: 10

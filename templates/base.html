@@ -60,6 +60,7 @@
   </main>
   <footer class="site-footer">Version {{ app_version }}</footer>
   <script src="{{ url_for('static', filename='theme.js') }}"></script>
+  <script src="{{ url_for('static', filename='flash.js') }}" data-seconds="{{ cfg.notice_seconds }}"></script>
   {% if current_user %}<script src="{{ url_for('static', filename='goto.js') }}"></script>{% endif %}
   {% if current_user and current_user['is_admin'] %}<script src="{{ url_for('static', filename='export.js') }}"></script>{% endif %}
 </body>
