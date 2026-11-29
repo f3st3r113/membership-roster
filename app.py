@@ -97,6 +97,10 @@ CREATE TABLE IF NOT EXISTS docuseal_forms (
     checked_at     REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_docuseal_member ON docuseal_forms(member_id);
+CREATE TABLE IF NOT EXISTS member_folders (
+    member_id  INTEGER PRIMARY KEY,
+    rel        TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -133,6 +137,10 @@ def init_db():
         for col in ("response_type", "membership_class"):
             if col not in mcols:
                 conn.execute(f"ALTER TABLE members ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+        # upgrade older databases: signed DocuSeal forms saved to SharePoint
+        fcols = {r["name"] for r in conn.execute("PRAGMA table_info(docuseal_forms)")}
+        if "saved" not in fcols:
+            conn.execute("ALTER TABLE docuseal_forms ADD COLUMN saved TEXT NOT NULL DEFAULT ''")
         admin_pw = os.environ.get("CFD_ADMIN_PASSWORD")
         if admin_pw and not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             conn.execute(
@@ -642,6 +650,17 @@ def _write_sharepoint(c, rel, name, pdf):
 APPLICATIONS = "SharePoint applications"
 
 
+def folder_rel(m, c):
+    """<year>/<MM-Month>/<ID>_<Last>_<First> for NEXT month: where a new member's folder goes."""
+    now = settings.now_local(c.timezone)
+    year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
+    rel = f"{year}/{month:02d}-{ivw.MONTHS[month - 1]}/" + ivw.folder_name(
+        m["member_id"], m["last_name"], m["first_name"])
+    if ".." in rel.split("/") or rel.count("/") != 2:
+        raise ivw.InterviewError("The member's name or ID # gives an invalid folder name.")
+    return rel
+
+
 def create_member_folder(m):
     """Make <year>/<MM-Month>/<ID>_<Last>_<First>/ for NEXT month in each storage place (local folder and/or
     SharePoint) and put a filled-in New Member Interview PDF in it. Returns (folder, pdf name or None,
@@ -650,11 +669,7 @@ def create_member_folder(m):
     c = cfg()
     targets = storage_targets(c)
     now = settings.now_local(c.timezone)
-    year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
-    rel = f"{year}/{month:02d}-{ivw.MONTHS[month - 1]}/" + ivw.folder_name(
-        m["member_id"], m["last_name"], m["first_name"])
-    if ".." in rel.split("/") or rel.count("/") != 2:
-        raise ivw.InterviewError("The member's name or ID # gives an invalid folder name.")
+    rel = folder_rel(m, c)
     name = pdf = problem = None
     try:
         req = ivw.requirements(m["membership_class"], m["response_type"])
@@ -728,6 +743,9 @@ def folder_after_save(values, member_id):
     except ivw.InterviewError as exc:
         flash(f"Member saved, but no folder was made: {exc}", "error")
         return
+    if any(label == "SharePoint" and ok for label, ok, _, _ in results):
+        get_db().execute("INSERT OR REPLACE INTO member_folders (member_id, rel) VALUES (?, ?)", (member_id, rel))
+        get_db().commit()
     for label, ok, text, link in results:
         if label == APPLICATIONS:
             days = cfg().sharepoint_applications_days
@@ -877,14 +895,51 @@ def _local_date(iso_text, c):
         return settings.now_local(c.timezone).date().isoformat()
 
 
+def _add_note(member_id, line):
+    db = get_db()
+    m = db.execute("SELECT notes FROM members WHERE id = ?", (member_id,)).fetchone()
+    if m is None:
+        return
+    notes = ((m["notes"] or "").rstrip() + "\n" + line).strip()
+    if len(notes) <= FIELD_MAX["notes"]:
+        db.execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
+        db.commit()
+
+
+def save_signed_form(r, c):
+    """Copy a completed form's signed PDF(s) into the member's SharePoint folder (the remembered one, otherwise
+    the standard folder). Returns a note line. Raises DocuSealError / SharePointError / InterviewError."""
+    db = get_db()
+    m = db.execute("SELECT * FROM members WHERE id = ?", (r["member_id"],)).fetchone()
+    if m is None:
+        return ""
+    known = db.execute("SELECT rel FROM member_folders WHERE member_id = ?", (r["member_id"],)).fetchone()
+    rel = known["rel"] if known else folder_rel(m, c)
+    docs = docuseal.completed_documents(c, r["submission_id"])
+    base = "_".join(p for p in (ivw._clean(r["template_name"]), ivw._clean(m["last_name"]), ivw._clean(m["first_name"]),
+                                r["completed_at"]) if p)
+    links, names = [], []
+    for n, (_, data) in enumerate(docs, 1):
+        fname = base + (f"_{n}" if len(docs) > 1 else "") + ".pdf"
+        used, link = sharepoint.upload(c, rel, fname, data)
+        names.append(used)
+        links.append(link)
+    db.execute("INSERT OR IGNORE INTO member_folders (member_id, rel) VALUES (?, ?)", (r["member_id"], rel))
+    db.execute("UPDATE docuseal_forms SET saved = ? WHERE id = ?", (f"{rel}/{names[0]}", r["id"]))
+    db.commit()
+    return f"{c.docuseal_label}: signed {r['template_name']} saved to SharePoint: " + (links[0] or f"{rel}/{names[0]}")
+
+
 def refresh_forms(member_id, force=False):
-    """Ask DocuSeal about this member's forms that are still waiting; note completed ones in Notes.
-    At most once a minute per form unless forced. Never raises: a failure is logged and the page still loads."""
+    """Ask DocuSeal about this member's forms that are still waiting; note completed ones in Notes and (if
+    docuseal_save_to_sharepoint) save the signed PDF in the member's SharePoint folder. At most once a minute per
+    form unless forced. Never raises: a failure is logged and the page still loads."""
     c = cfg()
     if not docuseal.is_configured(c):
         return
     db = get_db()
     now = time.time()
+    fresh = set()
     rows = db.execute("SELECT * FROM docuseal_forms WHERE member_id = ? AND status = 'pending'", (member_id,)).fetchall()
     for r in rows:
         if not force and now - r["checked_at"] < 60:
@@ -900,13 +955,25 @@ def refresh_forms(member_id, force=False):
             continue
         day = _local_date(done, c) if state == "completed" else ""
         db.execute("UPDATE docuseal_forms SET status = ?, completed_at = ? WHERE id = ?", (state, day, r["id"]))
-        if state == "completed":
-            m = db.execute("SELECT notes FROM members WHERE id = ?", (member_id,)).fetchone()
-            line = f"{c.docuseal_label}: {r['template_name']} completed {day}"
-            notes = ((m["notes"] or "").rstrip() + "\n" + line).strip() if m else ""
-            if m and len(notes) <= FIELD_MAX["notes"]:
-                db.execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
         db.commit()
+        if state == "completed":
+            _add_note(member_id, f"{c.docuseal_label}: {r['template_name']} completed {day}")
+            fresh.add(r["id"])
+    if not (c.docuseal_save_to_sharepoint and sharepoint.is_configured(c)):
+        return
+    for r in db.execute("SELECT * FROM docuseal_forms WHERE member_id = ? AND status = 'completed' AND saved = ''",
+                        (member_id,)).fetchall():
+        if not (force or r["id"] in fresh or now - r["checked_at"] >= 60):
+            continue
+        db.execute("UPDATE docuseal_forms SET checked_at = ? WHERE id = ?", (now, r["id"]))
+        db.commit()
+        try:
+            line = save_signed_form(r, c)
+        except (docuseal.DocuSealError, sharepoint.SharePointError, ivw.InterviewError) as exc:
+            app.logger.warning("saving signed form %s for member %s failed: %s", r["template_name"], member_id, exc)
+            continue
+        if line:
+            _add_note(member_id, line)
 
 
 @app.route("/members/<int:member_id>/refresh-forms", methods=["POST"])

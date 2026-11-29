@@ -92,3 +92,7 @@ docuseal_url: "https://forms.cicero.volfire.cc"
 docuseal_templates:
   - "https://forms.cicero.volfire.cc/d/5BxjfGL8ZL8S8t"   # CPD Background Check
   - "https://forms.cicero.volfire.cc/d/biJvAQp943bAQ5"   # OCSO Arson Check
+
+# When a signed form comes back from DocuSeal, save the signed PDF in the member's SharePoint folder (the one made by
+# "Create new member folder"; needs the SharePoint settings above). true or false.
+docuseal_save_to_sharepoint: true

@@ -247,6 +247,12 @@ fields were pre-filled; if the number looks wrong, check the field names in the 
 Each send adds a line to the member's Notes, such as `DocuSeal forms sent 2026-11-29: CPD Background Check, OCSO Arson Check`.
 Click **Save** first if you just changed the e-mail address: the button uses the saved one.
 
+**Saving signed forms to SharePoint.** With `docuseal_save_to_sharepoint: true` (and SharePoint set up), a signed form is downloaded from
+DocuSeal and saved as `<Form>_<Last>_<First>_<date>.pdf` in the member's SharePoint folder (the one made by *Create new member folder*;
+the app remembers it. For a member without one, the standard folder for the next month is created). A line with the link is added to Notes
+(`... signed CPD Background Check saved to SharePoint: <link>`). If SharePoint is unavailable at that moment, it is retried the next time the
+member's page is opened. A file with the same name is replaced.
+
 **Tracking.** The app remembers each form it sends. Under Notes, the member's page lists the forms and their status (waiting for
 signature, signed on a date). When someone opens the member's page, the app asks DocuSeal about any forms still waiting (at most
 once a minute per form), and when one has been signed it adds `DocuSeal: <form> completed <date>` to Notes. **Refresh status**

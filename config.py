@@ -38,6 +38,7 @@ DEFAULTS = {
     "docuseal_url": None,
     "docuseal_templates": [],
     "docuseal_label": "DocuSeal",
+    "docuseal_save_to_sharepoint": False,
     "interviewers": ["Scarano", "Mayers", "Hoffman", "Carlin", "Germain", "Benjamin"],
     "groups": [
         "01-Active Members", "02-Junior Members", "03-In-Active Life Members", "05-Fire Chiefs",
@@ -136,6 +137,12 @@ def _parse(path):
             cfg["docuseal_templates"] = items
         else:
             problems.append("docuseal_templates: expected a list of DocuSeal template links")
+    if "docuseal_save_to_sharepoint" in raw:
+        v = raw["docuseal_save_to_sharepoint"]
+        if isinstance(v, bool):
+            cfg["docuseal_save_to_sharepoint"] = v
+        else:
+            problems.append("docuseal_save_to_sharepoint: expected true or false")
     cfg["docuseal_label"] = _text(raw, "docuseal_label", problems, 40) or cfg["docuseal_label"]
     du = _text(raw, "docuseal_url", problems, 300)
     if du:

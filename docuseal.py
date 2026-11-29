@@ -205,3 +205,35 @@ def submission_status(cfg, submission_id):
             state = "pending"
     done = p.get("completed_at") or max((x.get("completed_at") or "" for x in subs), default="")
     return state, done
+
+
+MAX_DOC_BYTES = 25 * 1024 * 1024
+
+
+def _download(cfg, url):
+    for with_key in (False, True):  # the link normally works as it is; some setups want the API key as well
+        req = urllib.request.Request(url, headers={"X-Auth-Token": api_key()} if with_key else {})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read(MAX_DOC_BYTES + 1)[:MAX_DOC_BYTES]
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403) and not with_key:
+                continue
+            raise DocuSealError(f"Could not download the signed document ({e.code}).")
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise DocuSealError(f"Could not download the signed document ({getattr(e, 'reason', e)}).")
+    raise DocuSealError("Could not download the signed document.")
+
+
+def completed_documents(cfg, submission_id):
+    """The signed documents of a finished submission: [(document name, PDF bytes)]."""
+    status, p = _call(cfg, "GET", f"/submissions/{int(submission_id)}/documents", timeout=15)
+    if status != 200 or not isinstance(p, dict):
+        raise DocuSealError(f"Could not get the signed document list ({status}). {_err(p)}")
+    out = []
+    for d in p.get("documents") or []:
+        if d.get("url"):
+            out.append((d.get("name") or "document", _download(cfg, d["url"])))
+    if not out:
+        raise DocuSealError("DocuSeal returned no signed document yet.")
+    return out
