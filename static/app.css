@@ -215,6 +215,4 @@ main.wide { max-width: none; }
 .dot.done { background: #2fa95a; }
 .dot.wait { border-color: #9ca3af; }
 .dot.bad { background: #dc2626; }
-.tick { display: inline-block; width: 1.15em; height: 1.15em; margin: 0 2px 0 5px; border: 2px solid var(--green); border-radius: 4px;
-  color: var(--green); text-align: center; line-height: 1; font-size: .8em; font-weight: 700; vertical-align: 1px; }
 .form-note { margin-left: 8px; opacity: .8; font-size: .88rem; }

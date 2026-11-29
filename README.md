@@ -255,7 +255,7 @@ member's page is opened. A file with the same name is replaced.
 
 **Status dots.** Next to each form name in the list: one dot per signer. Orange = sent, waiting for them; green = signed; hollow grey =
 not sent yet (the next signer gets the form after the one before them has signed). When a form is fully signed and its PDF is saved to
-SharePoint, the dots become a single green check box (if saving to SharePoint is off, the green dots stay).
+SharePoint, the dots become a single green dot (if saving to SharePoint is off, the green dots stay). Only the most recent send of each form is listed.
 
 **Forms with a second signer** (like the CPD form: the member signs first, then the police department). Give the extra role's e-mail
 address in `config.yaml`; the first role is always the member:

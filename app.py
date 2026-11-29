@@ -952,10 +952,13 @@ def save_signed_form(r, c):
 
 def forms_view(rows, c):
     """Rows for the 'forms' list under Notes: name, a dot per signer (grey = not sent yet, orange = sent and waiting,
-    green = signed) or, once everything is signed AND saved to SharePoint, a single check box."""
+    green = signed) or, once everything is signed AND saved to SharePoint, a single green dot. Only the latest send of each form is listed."""
     saving = bool(c.docuseal_save_to_sharepoint and sharepoint.is_configured(c))
     out = []
-    for f in rows:
+    latest = {}
+    for f in rows:  # one line per form: the most recent time it was sent
+        latest[f["template_name"]] = f
+    for f in latest.values():
         try:
             signers = json.loads(f["signers"] or "[]")
         except ValueError:
@@ -967,9 +970,10 @@ def forms_view(rows, c):
         words = {"completed": "signed", "sent": "sent, waiting", "awaiting": "not sent yet", "declined": "declined"}
         dots = [{"cls": {"completed": "done", "sent": "sent", "awaiting": "wait", "declined": "bad"}.get(s["status"], "sent"),
                  "title": f"{s['role']}: {words.get(s['status'], s['status'])}".strip(": ")} for s in signers]
+        if f["status"] == "completed" and f["saved"] and saving:  # everything signed and filed: one green dot
+            dots = [{"cls": "done", "title": "Signed and saved to SharePoint"}]
         out.append({"name": f["template_name"], "status": f["status"], "sent_at": f["sent_at"],
-                    "completed_at": f["completed_at"], "saved": f["saved"], "dots": dots,
-                    "check": f["status"] == "completed" and bool(f["saved"]) and saving})
+                    "completed_at": f["completed_at"], "saved": f["saved"], "dots": dots})
     return out
 
 
