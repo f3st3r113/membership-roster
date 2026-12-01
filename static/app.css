@@ -210,9 +210,10 @@ main.wide { max-width: none; }
 
 .forms-list { list-style: none; padding-left: 0; }
 .forms-list li { margin: 4px 0; }
-.dot { display: inline-block; width: .85em; height: .85em; border-radius: 50%; margin: 0 2px 0 5px; vertical-align: -1px; border: 2px solid transparent; }
-.dot.sent { background: #f59e0b; }
-.dot.done { background: #2fa95a; }
-.dot.wait { border-color: #9ca3af; }
+.dot { display: inline-block; width: .85em; height: .85em; border-radius: 50%; margin: 0 2px 0 5px; vertical-align: -1px; border: 2px solid transparent; box-sizing: content-box; }
+.dot.sent { border-color: #8b95a1; }                 /* open circle: e-mail sent */
+.dot.opened { background: #f59e0b; border-color: #f59e0b; }   /* orange: opened */
+.dot.done { background: #2fa95a; border-color: #2fa95a; }     /* green: completed */
+.dot.wait { border-color: #8b95a1; opacity: .35; }   /* not sent yet (waiting for the signer before) */
 .dot.bad { background: #dc2626; }
 .form-note { margin-left: 8px; opacity: .8; font-size: .88rem; }

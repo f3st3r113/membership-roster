@@ -211,14 +211,17 @@ def _submission_id(payload):
     return None
 
 
-def _signer_status(raw):
-    s = str(raw or "").lower()
-    return s if s in ("completed", "declined", "awaiting") else "sent"  # sent / opened / viewed = waiting for them
+def _signer_status(x):
+    """completed / declined / awaiting (not sent yet) / opened (they looked at it) / sent (e-mail sent, not opened)."""
+    s = str(x.get("status") or "").lower()
+    if s in ("completed", "declined", "awaiting"):
+        return s
+    return "opened" if s in ("opened", "viewed") or x.get("opened_at") else "sent"
 
 
 def submission_status(cfg, submission_id):
     """('pending' | 'completed' | 'declined' | 'expired' | 'missing', completed_at ISO text or '',
-    signers [{role, status}] with status sent / awaiting / completed / declined). Raises DocuSealError."""
+    signers [{role, status}] with status awaiting / sent / opened / completed / declined). Raises DocuSealError."""
     status, p = _call(cfg, "GET", f"/submissions/{int(submission_id)}", timeout=8)
     if status == 404:
         return "missing", "", []
@@ -236,7 +239,7 @@ def submission_status(cfg, submission_id):
         else:
             state = "pending"
     done = p.get("completed_at") or max((x.get("completed_at") or "" for x in subs), default="")
-    signers = [{"role": x.get("role") or x.get("name") or "", "status": _signer_status(x.get("status"))} for x in subs]
+    signers = [{"role": x.get("role") or x.get("name") or "", "status": _signer_status(x)} for x in subs]
     return state, done, signers
 
 

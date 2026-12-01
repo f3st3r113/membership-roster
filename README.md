@@ -253,9 +253,14 @@ the app remembers it. For a member without one, the standard folder for the next
 (`... signed CPD Background Check saved to SharePoint: <link>`). If SharePoint is unavailable at that moment, it is retried the next time the
 member's page is opened. A file with the same name is replaced.
 
-**Status dots.** Next to each form name in the list: one dot per signer. Orange = sent, waiting for them; green = signed; hollow grey =
-not sent yet (the next signer gets the form after the one before them has signed). When a form is fully signed and its PDF is saved to
-SharePoint, the dots become a single green dot (if saving to SharePoint is off, the green dots stay). Only the most recent send of each form is listed.
+**Status dots.** Next to each form name in the list, one dot per signer: an **open circle** = the e-mail was sent, **orange** = they opened
+it, **green** = they completed it (hover over a dot for the signer's name; a faint open circle means the e-mail hasn't gone out yet, because
+the next signer only gets the form after the one before them has signed). When a form is fully signed and its PDF is saved to SharePoint,
+the dots become a single green dot (if saving to SharePoint is off, the green dots stay). Only the most recent send of each form is listed.
+
+**Folder link.** After forms are sent, the *Interview Form* link under Notes is replaced by a link named `<Last>_<First> Folder` (the wording
+is `folder_link_label` in `config.yaml`) that opens the member's whole SharePoint folder, with the interview PDF, the signed forms and the
+application files. If the folder is renamed later (an ID # is added), the link follows.
 
 **Forms with a second signer** (like the CPD form: the member signs first, then the police department). Give the extra role's e-mail
 address in `config.yaml`; the first role is always the member:

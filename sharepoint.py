@@ -315,3 +315,13 @@ def rename_folder(cfg, rel, new_name):
     if status != 200:
         raise SharePointError(f"Could not rename the SharePoint folder ({status}). {_err(p)}")
     return "renamed"
+
+
+def folder_url(cfg, rel):
+    """Web address of the folder <sharepoint_folder>/<rel> (opens it in SharePoint)."""
+    drive = _drive_id(cfg)
+    parts = _clean_path(_get(cfg, "sharepoint_folder") or "") + _clean_path(rel)
+    status, p = _graph("GET", f"/drives/{drive}/root:/{_enc(parts)}?$select=webUrl")
+    if status != 200 or not isinstance(p, dict) or not p.get("webUrl"):
+        raise SharePointError(f"Could not get the SharePoint folder link ({status}). {_err(p)}")
+    return p["webUrl"]

@@ -108,3 +108,8 @@ sharepoint_link_label: "SharePoint"         # a signed DocuSeal form saved to Sh
 
 # How long the green/red notices at the top of a page stay before they fade away, in seconds. 0 = they stay.
 notice_seconds: 10
+
+
+# After forms are sent, the Interview Form link under Notes becomes a link to the member's whole SharePoint folder.
+# {last}, {first} and {id} are filled in from the member.
+folder_link_label: "{last}_{first} Folder"
