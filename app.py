@@ -732,6 +732,11 @@ def create_member_folder(m, member_id=None):
 
 
 FOLDER_LINE = re.compile(r"^.{1,120} Folder: https://\S+$")
+SAVED_LINE = re.compile(r"saved to SharePoint: https://", re.I)
+
+
+def has_folder_link(notes):
+    return any(FOLDER_LINE.match(ln.strip()) for ln in (notes or "").splitlines())
 
 
 def set_folder_link(member_id):
@@ -759,7 +764,8 @@ def set_folder_link(member_id):
         lines.append(line)
     else:
         lines[at] = line
-    notes = "\n".join(lines).strip()
+    # the folder link covers every file in it, so the separate per-form SharePoint links are not needed any more
+    notes = "\n".join(ln for ln in lines if not SAVED_LINE.search(ln)).strip()
     if len(notes) <= FIELD_MAX["notes"] and notes != (m["notes"] or ""):
         db.execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
         db.commit()
@@ -911,8 +917,11 @@ def note_links_filter(text):
     Returns [{url, label, title}]; the title is the rest of the note line (for example which form it is)."""
     c = cfg()
     out, seen = [], set()
+    folder_link = has_folder_link(text)
     for line in (text or "").splitlines():
         low = line.lower()
+        if folder_link and SAVED_LINE.search(line):
+            continue  # the folder link replaces the separate SharePoint links
         fm = re.match(r"^(.{1,120} Folder):\s*https://", line)
         label = (fm.group(1) if fm else c.interview_link_label if "interview form" in low
                  else c.sharepoint_link_label if "saved to sharepoint" in low else "Link")
@@ -1048,6 +1057,8 @@ def save_signed_form(r, c):
     db.execute("INSERT OR IGNORE INTO member_folders (member_id, rel) VALUES (?, ?)", (r["member_id"], rel))
     db.execute("UPDATE docuseal_forms SET saved = ? WHERE id = ?", (f"{rel}/{names[0]}", r["id"]))
     db.commit()
+    if has_folder_link(m["notes"]):
+        return ""  # the folder link already gives access to the signed form
     return f"{c.docuseal_label}: signed {r['template_name']} saved to SharePoint: " + (links[0] or f"{rel}/{names[0]}")
 
 

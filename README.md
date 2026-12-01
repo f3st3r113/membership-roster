@@ -260,7 +260,8 @@ the dots become a single green dot (if saving to SharePoint is off, the green do
 
 **Folder link.** After forms are sent, the *Interview Form* link under Notes is replaced by a link named `<Last>_<First> Folder` (the wording
 is `folder_link_label` in `config.yaml`) that opens the member's whole SharePoint folder, with the interview PDF, the signed forms and the
-application files. If the folder is renamed later (an ID # is added), the link follows.
+application files. If the folder is renamed later (an ID # is added), the link follows. Once this folder link exists, the separate
+"saved to SharePoint" links are no longer added to Notes (existing ones are removed), since the folder link reaches every file.
 
 **Forms with a second signer** (like the CPD form: the member signs first, then the police department). Give the extra role's e-mail
 address in `config.yaml`; the first role is always the member:
