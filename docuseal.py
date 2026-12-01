@@ -239,8 +239,10 @@ def submission_status(cfg, submission_id):
         else:
             state = "pending"
     done = p.get("completed_at") or max((x.get("completed_at") or "" for x in subs), default="")
-    signers = [{"role": x.get("role") or x.get("name") or "", "status": _signer_status(x)} for x in subs]
-    return state, done, signers
+    signers = [{"role": x.get("role") or x.get("name") or "", "status": _signer_status(x), "id": x.get("id") or 0}
+               for x in subs]
+    signers.sort(key=lambda x: x["id"])  # created in signing order, so the first signer has the lowest id
+    return state, done, [{"role": x["role"], "status": x["status"]} for x in signers]
 
 
 MAX_DOC_BYTES = 25 * 1024 * 1024

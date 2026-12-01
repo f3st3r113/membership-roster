@@ -1102,6 +1102,12 @@ def refresh_forms(member_id, force=False):
             app.logger.warning("DocuSeal status check failed for member %s: %s", member_id, exc)
             return
         if signers:
+            try:  # keep the order the form was sent in (the member first, then the next signer)
+                order = [x["role"] for x in json.loads(r["signers"] or "[]")]
+            except (ValueError, TypeError, KeyError):
+                order = []
+            if order:
+                signers.sort(key=lambda x: order.index(x["role"]) if x["role"] in order else len(order))
             db.execute("UPDATE docuseal_forms SET signers = ? WHERE id = ?", (json.dumps(signers), r["id"]))
             db.commit()
         if state == "pending":
