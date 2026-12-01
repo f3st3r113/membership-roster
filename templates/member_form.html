@@ -83,7 +83,7 @@
         <strong>{{ cfg.docuseal_label }} forms</strong>
         <ul class="forms-list">{% for f in forms %}<li>{{ f.name }}
           {% for d in f.dots %}<span class="dot {{ d.cls }}" title="{{ d.title }}" aria-label="{{ d.title }}"></span>{% endfor %}
-          <span class="form-note">{% if f.status == 'completed' %}signed {{ f.completed_at }}{% if f.saved %}, saved to SharePoint{% endif %}{% elif f.status == 'pending' %}sent {{ f.sent_at }}, waiting for signature{% else %}{{ f.status }}{% endif %}</span></li>{% endfor %}</ul>
+</li>{% endfor %}</ul>
         {% if forms|selectattr('status', 'equalto', 'pending')|list %}<button type="submit" class="btn btn-ghost" formaction="{{ url_for('member_refresh_forms', member_id=m['id']) }}" formnovalidate>Refresh status</button>{% endif %}
       </div>
       {% endif %}

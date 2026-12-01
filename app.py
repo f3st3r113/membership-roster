@@ -731,12 +731,52 @@ def create_member_folder(m, member_id=None):
     return rel, name if pdf else None, problem, results
 
 
+FOLDER_LINE = re.compile(r"^.{1,120} Folder: https://\S+$")
+SAVED_LINE = re.compile(r"saved to SharePoint: https://", re.I)
+
+
+def has_folder_link(notes):
+    return any(FOLDER_LINE.match(ln.strip()) for ln in (notes or "").splitlines())
+
+
+def set_folder_link(member_id):
+    """Make the member's Notes link point at their whole SharePoint folder, labelled '<Last>_<First> Folder': it
+    replaces the 'Interview Form' link (or an older folder link), or is added if there is neither."""
+    c = cfg()
+    db = get_db()
+    rec = db.execute("SELECT rel FROM member_folders WHERE member_id = ?", (member_id,)).fetchone()
+    m = db.execute("SELECT * FROM members WHERE id = ?", (member_id,)).fetchone()
+    if not (rec and m and sharepoint.is_configured(c)):
+        return
+    try:
+        url = sharepoint.folder_url(c, rec["rel"])
+    except sharepoint.SharePointError as exc:
+        app.logger.warning("could not get the folder link for member %s: %s", member_id, exc)
+        return
+    label = c.folder_link_label.format(last=ivw._clean(m["last_name"]), first=ivw._clean(m["first_name"]),
+                                       id=ivw._clean(m["member_id"]))
+    line = f"{label}: {url}"
+    lines = (m["notes"] or "").splitlines()
+    at = next((i for i, ln in enumerate(lines) if FOLDER_LINE.match(ln.strip())), None)
+    if at is None:
+        at = next((i for i, ln in enumerate(lines) if ln.strip().startswith("New Member Interview form:")), None)
+    if at is None:
+        lines.append(line)
+    else:
+        lines[at] = line
+    # the folder link covers every file in it, so the separate per-form SharePoint links are not needed any more
+    notes = "\n".join(ln for ln in lines if not SAVED_LINE.search(ln)).strip()
+    if len(notes) <= FIELD_MAX["notes"] and notes != (m["notes"] or ""):
+        db.execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
+        db.commit()
+
+
 def add_note_link(member_id, link, pdf_name):
     """Append '<form name>: <link>' to the member's Notes, unless that link is already there."""
     db = get_db()
     row = db.execute("SELECT notes FROM members WHERE id = ?", (member_id,)).fetchone()
-    if row is None or link in (row["notes"] or ""):
-        return
+    if row is None or link in (row["notes"] or "") or any(FOLDER_LINE.match(ln.strip()) for ln in (row["notes"] or "").splitlines()):
+        return  # already there, or the folder link has taken its place
     line = f"New Member Interview form: {link}"
     notes = ((row["notes"] or "").rstrip() + "\n" + line).strip()
     if len(notes) > 5000:
@@ -797,6 +837,9 @@ def sync_member_folder(member_id, values):
         if notes != row["notes"]:
             db.execute("UPDATE members SET notes = ? WHERE id = ?", (notes, member_id))
     db.commit()
+    check = db.execute("SELECT notes FROM members WHERE id = ?", (member_id,)).fetchone()
+    if check and any(FOLDER_LINE.match(ln.strip()) for ln in (check["notes"] or "").splitlines()):
+        set_folder_link(member_id)  # a folder link in Notes follows the new folder name
     flash(f"Member folder renamed: {old_leaf} \u2192 {new_leaf}.", "ok")
 
 
@@ -874,9 +917,13 @@ def note_links_filter(text):
     Returns [{url, label, title}]; the title is the rest of the note line (for example which form it is)."""
     c = cfg()
     out, seen = [], set()
+    folder_link = has_folder_link(text)
     for line in (text or "").splitlines():
         low = line.lower()
-        label = (c.interview_link_label if "interview form" in low
+        if folder_link and SAVED_LINE.search(line):
+            continue  # the folder link replaces the separate SharePoint links
+        fm = re.match(r"^(.{1,120} Folder):\s*https://", line)
+        label = (fm.group(1) if fm else c.interview_link_label if "interview form" in low
                  else c.sharepoint_link_label if "saved to sharepoint" in low else "Link")
         for u in re.findall(r"https://[^\s<>\"']+", line):
             u = u.rstrip(".,;)")
@@ -1010,12 +1057,14 @@ def save_signed_form(r, c):
     db.execute("INSERT OR IGNORE INTO member_folders (member_id, rel) VALUES (?, ?)", (r["member_id"], rel))
     db.execute("UPDATE docuseal_forms SET saved = ? WHERE id = ?", (f"{rel}/{names[0]}", r["id"]))
     db.commit()
+    if has_folder_link(m["notes"]):
+        return ""  # the folder link already gives access to the signed form
     return f"{c.docuseal_label}: signed {r['template_name']} saved to SharePoint: " + (links[0] or f"{rel}/{names[0]}")
 
 
 def forms_view(rows, c):
-    """Rows for the 'forms' list under Notes: name, a dot per signer (grey = not sent yet, orange = sent and waiting,
-    green = signed) or, once everything is signed AND saved to SharePoint, a single green dot. Only the latest send of each form is listed."""
+    """Rows for the 'forms' list under Notes: name, a dot per signer (open circle = e-mail sent, orange = opened,
+    green = completed; a faint open circle = not sent yet) or, once everything is signed AND saved to SharePoint, a single green dot. Only the latest send of each form is listed."""
     saving = bool(c.docuseal_save_to_sharepoint and sharepoint.is_configured(c))
     out = []
     latest = {}
@@ -1030,8 +1079,10 @@ def forms_view(rows, c):
             signers = [{"role": "Member", "status": "completed" if f["status"] == "completed" else "sent"}]
         if f["status"] == "completed":
             signers = [dict(s, status="completed") for s in signers]
-        words = {"completed": "signed", "sent": "sent, waiting", "awaiting": "not sent yet", "declined": "declined"}
-        dots = [{"cls": {"completed": "done", "sent": "sent", "awaiting": "wait", "declined": "bad"}.get(s["status"], "sent"),
+        words = {"completed": "completed", "opened": "opened", "sent": "e-mail sent", "awaiting": "not sent yet",
+                 "declined": "declined"}
+        dots = [{"cls": {"completed": "done", "opened": "opened", "sent": "sent", "awaiting": "wait",
+                         "declined": "bad"}.get(s["status"], "sent"),
                  "title": f"{s['role']}: {words.get(s['status'], s['status'])}".strip(": ")} for s in signers]
         if f["status"] == "completed" and f["saved"] and saving:  # everything signed and filed: one green dot
             dots = [{"cls": "done", "title": "Signed and saved to SharePoint"}]
@@ -1062,6 +1113,12 @@ def refresh_forms(member_id, force=False):
             app.logger.warning("DocuSeal status check failed for member %s: %s", member_id, exc)
             return
         if signers:
+            try:  # keep the order the form was sent in (the member first, then the next signer)
+                order = [x["role"] for x in json.loads(r["signers"] or "[]")]
+            except (ValueError, TypeError, KeyError):
+                order = []
+            if order:
+                signers.sort(key=lambda x: order.index(x["role"]) if x["role"] in order else len(order))
             db.execute("UPDATE docuseal_forms SET signers = ? WHERE id = ?", (json.dumps(signers), r["id"]))
             db.commit()
         if state == "pending":
@@ -1160,6 +1217,7 @@ def member_send_forms(member_id):
             get_db().commit()
         else:
             flash("The forms were sent, but the note was not added to Notes (Notes would be too long).", "error")
+        set_folder_link(member_id)  # the Interview Form link becomes a link to the whole member folder
     return back
 
 

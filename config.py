@@ -39,6 +39,7 @@ DEFAULTS = {
     "docuseal_templates": [],
     "docuseal_label": "DocuSeal",
     "notice_seconds": 10,
+    "folder_link_label": "{last}_{first} Folder",
     "docuseal_signers": {},
     "interview_link_label": "Interview Form",
     "sharepoint_link_label": "SharePoint",
@@ -160,6 +161,13 @@ def _parse(path):
             cfg["notice_seconds"] = n
         else:
             problems.append("notice_seconds: expected a whole number of seconds (0 keeps notices on screen)")
+    fl = _text(raw, "folder_link_label", problems, 60)
+    if fl:
+        try:
+            fl.format(last="x", first="x", id="x")
+            cfg["folder_link_label"] = fl
+        except (KeyError, IndexError, ValueError):
+            problems.append("folder_link_label: use only {last}, {first} and {id}")
     for key in ("interview_link_label", "sharepoint_link_label"):
         cfg[key] = _text(raw, key, problems, 40) or cfg[key]
     cfg["docuseal_label"] = _text(raw, "docuseal_label", problems, 40) or cfg["docuseal_label"]
