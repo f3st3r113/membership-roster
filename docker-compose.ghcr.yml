@@ -32,3 +32,4 @@ services:
       # SP_CLIENT_ID: ""
       # SP_CLIENT_SECRET: ""
       # DOCUSEAL_API_KEY: ""         # DocuSeal "Send Forms" button (optional, see README)
+      # ROSTER_API_TOKEN: ""         # lets the CFD training site add EMT PILOT forms to a member's Notes (optional, see README)

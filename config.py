@@ -41,6 +41,7 @@ DEFAULTS = {
     "notice_seconds": 10,
     "folder_link_label": "{last}_{first} Folder",
     "docuseal_signers": {},
+    "docuseal_attachment_fields": [],
     "interview_link_label": "Interview Form",
     "sharepoint_link_label": "SharePoint",
     "docuseal_save_to_sharepoint": False,
@@ -148,6 +149,12 @@ def _parse(path):
             cfg["docuseal_save_to_sharepoint"] = v
         else:
             problems.append("docuseal_save_to_sharepoint: expected true or false")
+    if "docuseal_attachment_fields" in raw:
+        items = _names(raw["docuseal_attachment_fields"], allow_empty=True)
+        if items is not None:
+            cfg["docuseal_attachment_fields"] = items
+        else:
+            problems.append("docuseal_attachment_fields: expected a list of DocuSeal field names")
     if "docuseal_signers" in raw:
         sg = raw["docuseal_signers"]
         if isinstance(sg, dict) and all(isinstance(k, (str, int)) and isinstance(v, str) and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v.strip())

@@ -275,3 +275,24 @@ def completed_documents(cfg, submission_id):
     if not out:
         raise DocuSealError("DocuSeal returned no signed document yet.")
     return out
+
+
+def attachment_files(cfg, submission_id, field_names):
+    """Files the signers uploaded into the named File fields of a submission: [(field name, bytes)]. Never raises
+    for a missing file (the form may simply not have one); raises DocuSealError when DocuSeal can't be asked."""
+    wanted = {str(n).strip().casefold() for n in field_names or [] if str(n).strip()}
+    if not wanted:
+        return []
+    status, p = _call(cfg, "GET", f"/submissions/{int(submission_id)}", timeout=15)
+    if status != 200 or not isinstance(p, dict):
+        raise DocuSealError(f"Could not read the submission ({status}). {_err(p)}")
+    out = []
+    for sub in p.get("submitters") or []:
+        for v in sub.get("values") or []:
+            if str(v.get("field") or "").strip().casefold() not in wanted:
+                continue
+            val = v.get("value")
+            for url in (val if isinstance(val, list) else [val]):
+                if isinstance(url, str) and url.startswith("http"):
+                    out.append((v.get("field"), _download(cfg, url)))
+    return out

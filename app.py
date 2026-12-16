@@ -222,7 +222,7 @@ def load_user():
 
 @app.before_request
 def csrf_protect():
-    if request.method == "POST":
+    if request.method == "POST" and request.path != "/api/forms/register":  # that route has its own bearer token
         token = session.get("_csrf", "")
         sent = request.form.get("_csrf", "")
         if not token or not secrets.compare_digest(token, sent):
@@ -1036,6 +1036,29 @@ def _add_note(member_id, line):
         db.commit()
 
 
+def _append_pdfs(main, others):
+    """The signed PDF with the uploaded files added after it (PDF, or PNG/JPG turned into a page). A file that can't
+    be read is skipped, so the signed form is still saved."""
+    import io
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    w.append(PdfReader(io.BytesIO(main)))
+    for data in others:
+        try:
+            if data[:5] == b"%PDF-":
+                w.append(PdfReader(io.BytesIO(data)))
+            else:
+                from PIL import Image
+                buf = io.BytesIO()
+                Image.open(io.BytesIO(data)).convert("RGB").save(buf, "PDF", resolution=150)
+                w.append(PdfReader(io.BytesIO(buf.getvalue())))
+        except Exception as exc:  # unreadable upload: keep going
+            app.logger.warning("could not add an uploaded file to the signed form: %s", exc)
+    out = io.BytesIO()
+    w.write(out)
+    return out.getvalue()
+
+
 def save_signed_form(r, c):
     """Copy a completed form's signed PDF(s) into the member's SharePoint folder (the remembered one, otherwise
     the standard folder). Returns a note line. Raises DocuSealError / SharePointError / InterviewError."""
@@ -1046,6 +1069,9 @@ def save_signed_form(r, c):
     known = db.execute("SELECT rel FROM member_folders WHERE member_id = ?", (r["member_id"],)).fetchone()
     rel = known["rel"] if known else folder_rel(m, c)
     docs = docuseal.completed_documents(c, r["submission_id"])
+    extra = docuseal.attachment_files(c, r["submission_id"], c.docuseal_attachment_fields)
+    if extra:  # e.g. the EMT PILOT transcript: added to the end of the signed form
+        docs = [(docs[0][0], _append_pdfs(docs[0][1], [b for _, b in extra]))] + docs[1:]
     base = "_".join(p for p in (ivw._clean(r["template_name"]), ivw._clean(m["last_name"]), ivw._clean(m["first_name"]),
                                 r["completed_at"]) if p)
     links, names = [], []
@@ -1144,6 +1170,42 @@ def refresh_forms(member_id, force=False):
             continue
         if line:
             _add_note(member_id, line)
+
+
+@app.route("/api/forms/register", methods=["POST"])
+def api_register_form():
+    """Called by another CFD app (the training/EMT PILOT page) right after it creates a DocuSeal submission, so the
+    form shows up under the member's Notes and is saved to SharePoint when everyone has signed. Needs
+    'Authorization: Bearer <ROSTER_API_TOKEN>'. Body: {"email", "submission_id", "form", "signers": [roles in order]}.
+    The member is found by e-mail address; if there is no match nothing is added (answer 404)."""
+    token = os.environ.get("ROSTER_API_TOKEN", "").strip()
+    sent = request.headers.get("Authorization", "")
+    if not token or not secrets.compare_digest(sent, "Bearer " + token):
+        return {"error": "unauthorized"}, 401
+    d = request.get_json(silent=True) or {}
+    email = str(d.get("email") or "").strip().lower()
+    form = str(d.get("form") or "").strip()[:100]
+    try:
+        sub_id = int(d.get("submission_id"))
+    except (TypeError, ValueError):
+        return {"error": "submission_id is required"}, 400
+    if not email or not form:
+        return {"error": "email and form are required"}, 400
+    db = get_db()
+    m = db.execute("SELECT id FROM members WHERE lower(trim(email)) = ? ORDER BY active DESC, id LIMIT 1", (email,)).fetchone()
+    if m is None:
+        return {"matched": False}, 404
+    if db.execute("SELECT 1 FROM docuseal_forms WHERE submission_id = ?", (sub_id,)).fetchone():
+        return {"matched": True, "duplicate": True}
+    roles = [str(x).strip()[:60] for x in (d.get("signers") or []) if str(x).strip()][:10]
+    signers = [{"role": r, "status": "sent" if i == 0 else "awaiting"} for i, r in enumerate(roles)]
+    c = cfg()
+    today = settings.now_local(c.timezone).date().isoformat()
+    db.execute("INSERT INTO docuseal_forms (member_id, template_name, submission_id, sent_at, signers) VALUES (?, ?, ?, ?, ?)",
+               (m["id"], form, sub_id, today, json.dumps(signers)))
+    db.commit()
+    _add_note(m["id"], f"{c.docuseal_label}: {form} started {today}")
+    return {"matched": True}
 
 
 @app.route("/members/<int:member_id>/refresh-forms", methods=["POST"])

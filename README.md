@@ -287,6 +287,8 @@ Setup:
 3. In `config.yaml` set `docuseal_url`, optionally `docuseal_label` (the name shown on the button and in notices) and list the templates in `docuseal_templates`. A template can be its share link
    (`https://forms.example.org/d/AbCdEf`), the slug (`AbCdEf`) or its number. Leave the list empty to hide the button.
 
+**Other CFD sites (EMT PILOT).** The training site can add a form it creates to a member's Notes. Set `ROSTER_API_TOKEN` (a long random value) here and the same value as `ROSTER_URL`/`ROSTER_API_TOKEN` there. The training site calls `POST /api/forms/register` with `Authorization: Bearer <token>` and `{"email", "submission_id", "form", "signers"}`; the member is found by e-mail address. After that the form is followed like any other (dots, Notes lines, saved to SharePoint). Files uploaded into the DocuSeal fields listed in `docuseal_attachment_fields` (the transcript for the EMT PILOT) are added to the end of the signed PDF before it is saved.
+
 The container needs to reach your DocuSeal address. If a template can't be found or the key is rejected, the notice on screen says so.
 
 ## Users
